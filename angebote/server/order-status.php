@@ -88,8 +88,7 @@ function orderStatusVisibleToOwner(array $record): bool {
 
 // Read-only owner summary: acceptance is recorded when the signed acceptance reaches
 // the portal, independently of later archival. Only verified AGB editions qualify.
-// Offer validity is advisory and separate from the server's exact access expiry.
-// Do not change a record or its frozen checkout when deriving owner-only dates.
+// Offer validity is separate from link access. Never change frozen contract data.
 function overviewOfferDate(string $value): ?string {
     if (!preg_match('/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/D', $value, $m)
         || !checkdate((int)$m[2], (int)$m[1], (int)$m[3])) return null;
@@ -144,7 +143,7 @@ function overviewOfferValidity(array $record, bool $knownAgb): array {
     return ['offer_date'=>$offerDate, 'offer_valid_until'=>$until, 'offer_validity_basis'=>$basis];
 }
 
-function recordOverviewFields(array $record): array {
+function overviewKnownAgb(array $record): bool {
     $agb = null;
     foreach ($record['attachments'] ?? [] as $file) if (($file['role'] ?? '') === 'agb') { $agb = $file; break; }
     $known = [
@@ -152,7 +151,35 @@ function recordOverviewFields(array $record): array {
         'afe488f3da5b9835adf8c5cc27e5b8b1a53f072667b3ee975a80e9fb596fda8a',
         'd43d3b6dfb9d2d2ec0c92eb0bc4ee9d60afd041f8b3570c8edfc2ce52cf0d3f2',
     ];
-    $knownAgb = in_array($agb['sha256'] ?? '', $known, true);
+    return in_array($agb['sha256'] ?? '', $known, true);
+}
+
+// Calendar for the business location (Steinbach am Wald), matching the existing
+// waiting-period display. This is a conservative technical acceptance cutoff,
+// not a decision about an individual contract or a different applicable place.
+function offerNonWorkingDay(DateTimeImmutable $date): bool {
+    if ((int)$date->format('N') >= 6 || in_array($date->format('m-d'), ['01-01','01-06','05-01','08-15','10-03','11-01','12-25','12-26'], true)) return true;
+    $y = (int)$date->format('Y');$a=$y%19;$b=intdiv($y,100);$c=$y%100;$d=intdiv($b,4);$e=$b%4;$f=intdiv($b+8,25);$g=intdiv($b-$f+1,3);$h=(19*$a+$b-$d-$g+15)%30;$i=intdiv($c,4);$k=$c%4;$l=(32+2*$e+2*$i-$h-$k)%7;$m=intdiv($a+11*$h+22*$l,451);$n=$h+$l-7*$m+114;
+    $easter=$date->setDate($y,intdiv($n,31),$n%31+1)->setTime(0,0);
+    return in_array((int)$easter->diff($date->setTime(0,0))->format('%r%a'),[-2,1,39,50,60],true);
+}
+function offerAcceptanceDeadline(array $record): ?string {
+    $validity=overviewOfferValidity($record,overviewKnownAgb($record));
+    if (!$validity['offer_valid_until']) return null;
+    $date=new DateTimeImmutable($validity['offer_valid_until'],new DateTimeZone('Europe/Berlin'));
+    while (offerNonWorkingDay($date)) $date=$date->modify('+1 day');
+    return $date->format('Y-m-d');
+}
+function offerAcceptanceClosed(array $record, ?string $today=null): bool {
+    $end=offerAcceptanceDeadline($record);
+    return $end!==null&&($today??(new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin')))->format('Y-m-d'))>$end;
+}
+function requireOfferAcceptanceOpen(array $record): void {
+    if (offerAcceptanceClosed($record)) abortPortal('Die hinterlegte Angebotsgültigkeit ist abgelaufen. Das Angebot bleibt einsehbar. Bitte Sichtwerk um eine neue Freigabe bitten.',409,'offer_validity_ended');
+}
+
+function recordOverviewFields(array $record): array {
+    $knownAgb = overviewKnownAgb($record);
     $status = orderStatusVisibleToOwner($record) ? loadOrderStatus($record['id']) : [];
     return [
         'accepted_at' => $record['completion']['accepted_at'] ?? null,
@@ -161,6 +188,8 @@ function recordOverviewFields(array $record): array {
         'minimum_wait_days' => $knownAgb ? 14 : null,
         'ordered_on' => $status['schedule']['ordered_on'] ?? '',
         'order_status_closed' => !empty($status['closed_at']),
+        'link_permanent' => permanentOfferLink($record),
+        'acceptance_deadline' => offerAcceptanceDeadline($record),
     ] + overviewOfferValidity($record, $knownAgb);
 }
 

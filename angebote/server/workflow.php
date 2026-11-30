@@ -43,12 +43,12 @@ function lockedInsuranceToken(string $token): array {
 function requireOpenInsurance(array $r): void {
     global $dataDir;$index=readJson($dataDir.'/scopes/'.$r['scope'].'.json');
     if(($r['state']??'')!=='insurance_pending'||($r['insurance']['state']??'')!=='pending'||!empty($r['access_revoked'])||($index['active_id']??'')!==$r['id'])abortPortal('Diese Zahlungszusage ist bereits abgeschlossen oder gesperrt.',410,'closed_link');
-    if(($r['expires']??0)<time())abortPortal('Dieser Versicherungslink ist abgelaufen. Bitte Sichtwerk um einen neuen Link bitten.',410,'expired_link');
+    if(!offerLinkTimeAllowed($r))abortPortal('Dieser frühere Versicherungslink ist nicht mehr aktiv. Bitte Sichtwerk um einen neuen Link bitten.',410,'expired_link');
 }
 function insuranceAccess(string $token): array {
     [$id,$r]=lockedInsuranceToken($token);requireOpenInsurance($r);
     if(($_SESSION['insurance'][$id]['until']??0)<time())$_SESSION['insurance'][$id]=['until'=>time()+7200,'proof'=>bin2hex(random_bytes(24))];
-    return ['test'=>!empty($r['archive_test']),'csrf'=>$_SESSION['csrf'],'proof'=>$_SESSION['insurance'][$id]['proof'],'title'=>$r['title'],'filename'=>$r['filename'],'customer_name'=>$r['customer_name'],'commission'=>$r['commission'],'revision'=>$r['revision'],'sha256'=>$r['sha256'],'pageCount'=>$r['pageCount'],'total_cents'=>$r['checkout']['total_cents'],'attachments'=>$r['insurance']['base_attachments'],'definition'=>$r['insurance']['definition']];
+    return ['test'=>!empty($r['archive_test']),'acceptance_closed'=>offerAcceptanceClosed($r),'csrf'=>$_SESSION['csrf'],'proof'=>$_SESSION['insurance'][$id]['proof'],'title'=>$r['title'],'filename'=>$r['filename'],'customer_name'=>$r['customer_name'],'commission'=>$r['commission'],'revision'=>$r['revision'],'sha256'=>$r['sha256'],'pageCount'=>$r['pageCount'],'total_cents'=>$r['checkout']['total_cents'],'attachments'=>$r['insurance']['base_attachments'],'definition'=>$r['insurance']['definition']];
 }
 function insuranceReceipt(array $r,array $m): array {
     $v=$r['insurance']['definition'];if(($m['accepted']??null)!==true||($m['version']??null)!==$v['version']||($m['authority_confirmed']??null)!==true)abortPortal('Bitte die Befugnis und die verbindliche Zahlungszusage aktiv bestätigen.',400,'insurance_consent_required');
@@ -75,7 +75,7 @@ function completeInsurance(string $token,array $meta,array $upload): array {
         if(($r['insurance']['receipt']??null)!=$receipt||!hash_equals($r['insurance']['request_hash'],hash('sha256',$key))||!hash_equals($r['insurance']['pdf']['sha256'],$file['sha256']))abortPortal('Die bestätigte Zahlungszusage kann nicht geändert werden.',410,'signature_saved');
         verifyInsurancePDF($r);return ['ok'=>true,'already_saved'=>true];
     }
-    requireOpenInsurance($r);$packageSize=filesize(recordPath($id).'/original.pdf')+array_sum(array_column($r['attachments'],'size'))+$file['size'];if($packageSize>(customerCopyMethod($r)==='email'?10:60)*1024*1024)abortPortal('Die vollständigen Unterlagen sind für den gewählten Versandweg zu groß. Bitte Sichtwerk um eine angepasste Freigabe bitten.',409);$aid=bin2hex(random_bytes(16));$dir=recordPath($id);$target=$dir.'/asset-'.$aid;$permanent=$dir.'/archive/asset-'.$aid;
+    requireOpenInsurance($r);requireOfferAcceptanceOpen($r);$packageSize=filesize(recordPath($id).'/original.pdf')+array_sum(array_column($r['attachments'],'size'))+$file['size'];if($packageSize>(customerCopyMethod($r)==='email'?10:60)*1024*1024)abortPortal('Die vollständigen Unterlagen sind für den gewählten Versandweg zu groß. Bitte Sichtwerk um eine angepasste Freigabe bitten.',409);$aid=bin2hex(random_bytes(16));$dir=recordPath($id);$target=$dir.'/asset-'.$aid;$permanent=$dir.'/archive/asset-'.$aid;
     if(is_link($dir.'/archive'))abortPortal('Die geschützte Ablage ist nicht verfügbar.',503);directory($dir.'/archive');
     if(!copy($file['tmp'],$target)||!copy($target,$permanent)||!hash_equals($file['sha256'],hash_file('sha256',$permanent)))abortPortal('Die Zahlungszusage konnte nicht geprüft gespeichert werden.',503);
     $f=['id'=>$aid,'name'=>'Versicherer_Zahlungszusage_'.preg_replace('/[^a-zA-Z0-9_.-]/','_',$r['commission']).'.pdf','mime'=>'application/pdf','size'=>$file['size'],'sha256'=>$file['sha256'],'role'=>'versichererzusage','version'=>'Zusage zur Freigabe '.$r['revision']];
@@ -104,7 +104,7 @@ function ownerWorkflowLink(string $id,string $role): array {
         verifyInsurancePDF($r);$r['insurance']['customer_token_hash']=$hash;
     }
     saveOwnerLink(recordPath($id),$role,$token);
-    $r['access_revoked']=false;$r['expires']=time()+max(1,min(30,(int)($config['lifetime_days']??14)))*86400;
+    $r['access_revoked']=false;$r['expires']=null;
     saveJson(workflowLinkIndex($role,$hash),['id'=>$id]);saveJson(recordPath($id).'/record.json',$r);return ['id'=>$id,'token'=>$token,'role'=>$role,'expires'=>$r['expires']];
 }
 function portalAssetPath(array $r,string $filename): string {

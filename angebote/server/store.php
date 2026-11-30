@@ -68,22 +68,30 @@ function ownerLinkHash(array $r,string $role): string {
  if($role==='insurance')return (string)($r['insurance']['token_hash']??'');
  return !empty($r['insurance'])?(string)($r['insurance']['customer_token_hash']??''):(string)($r['customer_token_hash']??$r['id']);
 }
+// Keep links that were still live when the permanent-link policy was requested.
+// Never revive a previously expired link merely by deploying this release.
+const PERMANENT_OFFER_LINKS_SINCE = 1796034155; // 2026-11-30 11:22:35 Europe/Berlin
+function permanentOfferLink(array $r): bool {
+ return empty($r['archive_test'])&&array_key_exists('expires',$r)&&($r['expires']===null||is_int($r['expires'])&&$r['expires']>=PERMANENT_OFFER_LINKS_SINCE);
+}
+function offerLinkTimeAllowed(array $r): bool {return permanentOfferLink($r)||is_int($r['expires']??null)&&$r['expires']>=time();}
+function effectiveOfferLinkExpiry(array $r): ?int {return permanentOfferLink($r)?null:($r['expires']??0);}
 function ownerRecordLinks(array $r): array {
  global $dataDir;$path=recordPath($r['id']).'/owner-links.json';$saved=is_link($path)?[]:readJson($path);$out=[];$scope=readJson($dataDir.'/scopes/'.$r['scope'].'.json');
  foreach(!empty($r['insurance'])?['insurance','customer']:['customer'] as $role){
   $hash=ownerLinkHash($r,$role);$token=$saved[$role][$hash]??null;
-  $active=empty($r['access_revoked'])&&($scope['active_id']??'')===$r['id']&&($r['expires']??0)>=time()&&($role==='insurance'?$r['state']==='insurance_pending'&&($r['insurance']['state']??'')==='pending':$r['state']==='active'&&(empty($r['insurance'])||($r['insurance']['state']??'')==='accepted'&&$hash!==''));
+  $active=empty($r['access_revoked'])&&($scope['active_id']??'')===$r['id']&&offerLinkTimeAllowed($r)&&($role==='insurance'?$r['state']==='insurance_pending'&&($r['insurance']['state']??'')==='pending':$r['state']==='active'&&(empty($r['insurance'])||($r['insurance']['state']??'')==='accepted'&&$hash!==''));
   $out[]=['role'=>$role,'token'=>is_string($token)&&hash_equals($hash,tokenId($token))?$token:null,'active'=>$active];
  }
  return $out;
 }
 function ownerRestoreCustomerLink(string $id,array $input): array {
  global $dataDir;$r=recordById($id);lockPortal('scope:'.$r['scope']);lockPortal('record:'.$id);$r=recordById($id);requireEditableOffer($r);
- if(!empty($r['insurance'])||$r['state']!=='active'||!empty($r['access_revoked'])||($r['expires']??0)<time())abortPortal('Dieser Kundenlink kann nicht bereitgestellt werden. Bitte den Vorgangsstatus prüfen.',409);
- foreach(ownerRecordLinks($r) as $link)if($link['role']==='customer'&&$link['token'])return ['id'=>$id,'role'=>'customer','token'=>$link['token'],'expires'=>$r['expires']];
+ if(!empty($r['insurance'])||$r['state']!=='active'||!empty($r['access_revoked'])||!offerLinkTimeAllowed($r))abortPortal('Dieser Kundenlink kann nicht bereitgestellt werden. Bitte den Vorgangsstatus prüfen.',409);
+ foreach(ownerRecordLinks($r) as $link)if($link['role']==='customer'&&$link['token'])return ['id'=>$id,'role'=>'customer','token'=>$link['token'],'expires'=>effectiveOfferLinkExpiry($r)];
  if(($input['confirmed']??null)!==true)abortPortal('Bitte bestätigen: Der bisherige Link wird ersetzt und gesperrt.',400);
  $token=bin2hex(random_bytes(32));$hash=tokenId($token);saveOwnerLink(recordPath($id),'customer',$token);saveJson(workflowLinkIndex('customer',$hash),['id'=>$id]);$r['customer_token_hash']=$hash;saveJson(recordPath($id).'/record.json',$r);
- return ['id'=>$id,'role'=>'customer','token'=>$token,'expires'=>$r['expires']];
+ return ['id'=>$id,'role'=>'customer','token'=>$token,'expires'=>effectiveOfferLinkExpiry($r)];
 }
 function createRequestPath(string $request): string {
  global $dataDir;if(preg_match('/^[a-f0-9]{32}$/D',$request)!==1)abortPortal('Die Speicherkennung ist ungültig.',400);
@@ -94,11 +102,11 @@ function savedCreateResult(string $request,?string $fingerprint=null): array {
  if($fingerprint!==null&&!hash_equals((string)($entry['fingerprint']??''),$fingerprint))abortPortal('Diese Speicherkennung wurde bereits für andere Dateien verwendet.',409,'create_request_mismatch');
  $r=recordById((string)($entry['result']['id']??''));
  if(($entry['state']??'')!=='saved')abortPortal('Der Speicherstatus ist noch unklar. Bitte die Vorgangsliste prüfen.',409,'create_pending');
- $links=ownerRecordLinks($r);foreach($links as $link)if($link['active']&&$link['token']&&hash_equals($link['token'],(string)($entry['result']['insurance_token']??$entry['result']['token']??'')))return $entry['result']+['recovered'=>true];
+ $links=ownerRecordLinks($r);foreach($links as $link)if($link['active']&&$link['token']&&hash_equals($link['token'],(string)($entry['result']['insurance_token']??$entry['result']['token']??'')))return array_replace($entry['result'],['expires'=>effectiveOfferLinkExpiry($r),'recovered'=>true]);
  abortPortal('Dieser Speicherversuch wurde bereits abgeschlossen. Bitte den aktuellen Stand in Meine Vorgänge öffnen.',409,'create_closed');
 }
 function lockRecordByToken(string $token,int $mode=LOCK_EX): array { $id=recordIdForCustomerToken($token);$r=recordById($id);lockPortal('scope:'.$r['scope'],$mode);lockPortal('record:'.$id,$mode);$r=recordById($id);if(!hash_equals(ownerLinkHash($r,'customer'),tokenId($token)))abortPortal('Dieser Kundenlink ist gesperrt.',410,'closed_link');return [$id,$r]; }
-function activeRecord(array $r): void { global $dataDir;if(!empty($r['access_revoked']))abortPortal('Dieser Zugang ist gesperrt.',410,'closed_link');requireInsuranceCustomer($r); if(!in_array($r['state']??'', ['active','archive_pending'],true))abortPortal('Dieser Angebotslink ist bereits abgeschlossen oder gesperrt. Bitte wenden Sie sich an Swen Neubauer.',410,'closed_link');if($r['state']!=='archive_pending'&&($r['expires']??0)<time())abortPortal('Dieser Angebotslink ist abgelaufen. Bitte Swen Neubauer um einen neuen Link bitten.',410,'expired_link');$index=readJson($dataDir.'/scopes/'.$r['scope'].'.json');if(($index['active_id']??'')!==$r['id'])abortPortal('Für dieses Angebot gibt es einen neuen Link. Dieser alte Link ist gesperrt.',410,'replaced_link'); }
+function activeRecord(array $r): void { global $dataDir;if(!empty($r['access_revoked']))abortPortal('Dieser Zugang ist gesperrt.',410,'closed_link');requireInsuranceCustomer($r); if(!in_array($r['state']??'', ['active','archive_pending'],true))abortPortal('Dieser Angebotslink ist bereits abgeschlossen oder gesperrt. Bitte wenden Sie sich an Swen Neubauer.',410,'closed_link');if($r['state']!=='archive_pending'&&!offerLinkTimeAllowed($r))abortPortal('Dieser frühere Angebotslink ist nicht mehr aktiv. Bitte Swen Neubauer um eine neue Freigabe bitten.',410,'expired_link');$index=readJson($dataDir.'/scopes/'.$r['scope'].'.json');if(($index['active_id']??'')!==$r['id'])abortPortal('Für dieses Angebot gibt es einen neuen Link. Dieser alte Link ist gesperrt.',410,'replaced_link'); }
 function grantCustomer(string $id): void { if(empty($_SESSION['customer'][$id])||($_SESSION['customer'][$id]['until']??0)<time())$_SESSION['customer'][$id]=['until'=>time()+7200,'proof'=>bin2hex(random_bytes(24))]; }
 function customerAuthorized(string $id,array $r): bool { if(empty($r['require_code']))grantCustomer($id);return ($_SESSION['customer'][$id]['until']??0)>=time(); }
 function requireCustomer(string $id,array $r): void { if(!customerAuthorized($id,$r))abortPortal('Bitte den sechsstelligen Kundencode eingeben.',403,'code_required'); }
@@ -117,7 +125,7 @@ function checkUpload(array $f,bool $pdfOnly=false): array {
 function uploadedList(string $key): array { $files=$_FILES[$key]??null;if(!$files)return [];if(!is_array($files['name']))return [$files];$out=[];foreach($files['name'] as $i=>$n)if(($files['error'][$i]??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE)$out[]=['name'=>$n,'tmp_name'=>$files['tmp_name'][$i],'error'=>$files['error'][$i],'size'=>$files['size'][$i]];return $out; }
 function legalMasters(): array { global $dataDir;return readJson($dataDir.'/legal/current.json'); }
 function publicFiles(array $files): array {return array_map(fn($f)=>array_intersect_key($f,array_flip(['id','name','mime','size','sha256','role','version'])), $files);}
-function publicOffer(array $r,string $id): array {return array_intersect_key($r,array_flip(['title','filename','layout','sha256','expires','pageCount','customer_name','commission','revision','legal_generation']))+['insurance'=>insurancePublic($r),'attachments'=>publicFiles($r['attachments']),'csrf'=>$_SESSION['csrf'],'proof'=>$_SESSION['customer'][$id]['proof'],'archive_pending'=>$r['state']==='archive_pending','archive_test'=>($r['archive_test']??false)===true,'archive_mode'=>archiveMode($r),'archive_provider'=>archiveProvider($r),'authority'=>$r['authority']??null,'copy_consent'=>$r['copy_consent']??null,'checkout'=>$r['checkout']??null,'checkout_hash'=>isset($r['checkout'])?checkoutHash($r['checkout']):null,'consent'=>$r['consent']??legalConsentDefinition(($r['archive_test']??false)===true)];}
+function publicOffer(array $r,string $id): array {return array_intersect_key($r,array_flip(['title','filename','layout','sha256','pageCount','customer_name','commission','revision','legal_generation']))+['expires'=>effectiveOfferLinkExpiry($r),'acceptance_closed'=>offerAcceptanceClosed($r),'insurance'=>insurancePublic($r),'attachments'=>publicFiles($r['attachments']),'csrf'=>$_SESSION['csrf'],'proof'=>$_SESSION['customer'][$id]['proof'],'archive_pending'=>$r['state']==='archive_pending','archive_test'=>($r['archive_test']??false)===true,'archive_mode'=>archiveMode($r),'archive_provider'=>archiveProvider($r),'authority'=>$r['authority']??null,'copy_consent'=>$r['copy_consent']??null,'checkout'=>$r['checkout']??null,'checkout_hash'=>isset($r['checkout'])?checkoutHash($r['checkout']):null,'consent'=>$r['consent']??legalConsentDefinition(($r['archive_test']??false)===true)];}
 function rateLimit(string $key,callable $check): bool { global $dataDir,$config;$key=hash_hmac('sha256',$key.'|'.($_SERVER['REMOTE_ADDR']??''),(string)$config['password_hash']);$h=lockPortal('rate:'.$key);directory($dataDir.'/rates');$path=$dataDir.'/rates/'.$key.'.json';$r=readJson($path);if(time()-($r['start']??0)>=900)$r=['start'=>time(),'attempts'=>0];if(($r['attempts']??0)>=6)abortPortal('Zu viele Versuche. Bitte in 15 Minuten erneut versuchen.',429,'rate_limit');$ok=$check();$r['attempts']=$ok?0:($r['attempts']??0)+1;saveJson($path,$r);releasePortal($h);return $ok; }
 function legalUpload(array $file,string $role,string $version): array {
  global $dataDir;if(!in_array($role,['agb','widerruf'],true)||!$version)abortPortal('Bitte Vorlagentyp und Versionsstand angeben.');$f=checkUpload($file,true);$h=lockPortal('legal');directory($dataDir.'/legal');$current=legalMasters();$filename=$role.'-'.$f['sha256'].'.pdf';if(!is_file($dataDir.'/legal/'.$filename)&&!copy($f['tmp'],$dataDir.'/legal/'.$filename))abortPortal('Die Vertragsvorlage konnte nicht gespeichert werden.',503);
@@ -148,7 +156,7 @@ function createOffer(array $meta,array $pdf,array $extra,bool $archiveTest=false
  $revision=($index['revision']??0)+1;
  // New releases use the 256-bit personal link only. Keep legacy PIN records unchanged.
  $requireCode=false;$code=null;
- $r=['schema'=>2,'archive_mode'=>newArchiveMode(),'archive_provider'=>newArchiveProvider(),'id'=>$id,'scope'=>$scope,'customer_id'=>$customer,'customer_name'=>$customerName,'commission'=>$commission,'revision'=>$revision,'title'=>$title,'filename'=>$f['name'],'layout'=>$safe,'sha256'=>$f['sha256'],'pageCount'=>$count,'state'=>'active','created_at'=>gmdate(DATE_ATOM),'created'=>time(),'expires'=>time()+max(1,min(30,(int)($config['lifetime_days']??14)))*86400,'require_code'=>$requireCode,'code_hash'=>$requireCode?password_hash($code,PASSWORD_DEFAULT):null,'legal_generation'=>$legal['generation'],'attachments'=>$attachments];
+ $r=['schema'=>2,'archive_mode'=>newArchiveMode(),'archive_provider'=>newArchiveProvider(),'id'=>$id,'scope'=>$scope,'customer_id'=>$customer,'customer_name'=>$customerName,'commission'=>$commission,'revision'=>$revision,'title'=>$title,'filename'=>$f['name'],'layout'=>$safe,'sha256'=>$f['sha256'],'pageCount'=>$count,'state'=>'active','created_at'=>gmdate(DATE_ATOM),'created'=>time(),'expires'=>$archiveTest?time()+max(1,min(30,(int)($config['lifetime_days']??14)))*86400:null,'require_code'=>$requireCode,'code_hash'=>$requireCode?password_hash($code,PASSWORD_DEFAULT):null,'legal_generation'=>$legal['generation'],'attachments'=>$attachments];
  if(!$archiveTest||($meta['authority_test']??false)===true)$r['authority']=authorityDefinition($customerName,$business);
  $r['consent']=legalConsentDefinition($archiveTest,$business);
  if($checkout){$r['checkout']=$checkout;if(isset($checkout['copy_delivery'])&&($copyConsent=copyConsentDefinition($checkout['copy_delivery'])))$r['copy_consent']=$copyConsent;}
@@ -199,7 +207,7 @@ function completeOffer(string $token,array $meta,array $file): array {
   if($r['state']==='archive_pending'){activeRecord($r);$r=sendCustomerCopy($r);if(($r['archive']['next_attempt']??0)<=time())$r=runOfferArchive($r);}
   return archiveResult($r)+['already_saved'=>true];
  }
- activeRecord($r);if(!hash_equals($r['sha256'],(string)($meta['source_sha256']??'')))abortPortal('Die Unterschrift gehört nicht zu diesem Angebotsstand.',409);
+ activeRecord($r);requireOfferAcceptanceOpen($r);if(!hash_equals($r['sha256'],(string)($meta['source_sha256']??'')))abortPortal('Die Unterschrift gehört nicht zu diesem Angebotsstand.',409);
  $name=cleanText($meta['name']??'',200);$date=(string)($meta['date']??'');$dt=DateTimeImmutable::createFromFormat('!Y-m-d',$date);if(strlen($name)<3||!$dt||$dt->format('Y-m-d')!==$date)abortPortal('Bitte Namen und gültiges Datum angeben.');
  $expected=array_column($r['attachments'],'sha256','id');$supplied=$meta['documents']??null;if(is_array($supplied)){ksort($supplied);ksort($expected);}if(!is_array($supplied)||$supplied!==$expected)abortPortal('Der Unterlagenstand stimmt nicht mehr. Bitte das Angebot erneut öffnen.',409);
  $consent=$r['consent']??legalConsentDefinition(($r['archive_test']??false)===true);requireLegalConsent($meta,$consent['version']);$legalFiles=array_values(array_filter(publicFiles($r['attachments']),fn($f)=>in_array($f['role'],['agb','widerruf'],true)));$legalRoles=array_column($legalFiles,'role');sort($legalRoles);$requiredRoles=isBusinessCheckout($r['checkout']??null)?['agb']:['agb','widerruf'];sort($requiredRoles);if($legalRoles!==$requiredRoles)abortPortal('Die Vertragsunterlagen sind nicht vollständig. Bitte Swen Neubauer kontaktieren.',409);

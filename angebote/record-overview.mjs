@@ -39,26 +39,29 @@ const isOpenOffer=record=>!record.archive_test&&['active','insurance_pending'].i
 const calendarDay=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(asDay(value))&&iso(asDay(value))===value;
 
 // Offer validity is an internal calendar indication based on the frozen original.
-// The separate, exact server-side link lifetime may be shorter or longer.
+// Permanent links stay available independently of this calendar indication.
 export function recordOfferValidity(record,today=berlinCalendarDate()){
  if(!isOpenOffer(record))return null;
- const endDate=record.offer_valid_until;
- if(!calendarDay(endDate))return {kind:'unknown',label:'Angebotsgültigkeit prüfen',detail:'Die Angebotsgültigkeit konnte aus dem eingefrorenen Originalangebot nicht eindeutig ermittelt werden. Bitte das Angebot prüfen.'};
+ const declared=record.offer_valid_until;
+ if(!calendarDay(declared))return {kind:'unknown',label:'Angebotsgültigkeit prüfen',detail:'Die Angebotsgültigkeit konnte aus dem eingefrorenen Originalangebot nicht eindeutig ermittelt werden. Bitte das Angebot prüfen.'};
+ const endDate=calendarDay(record.acceptance_deadline)&&record.acceptance_deadline>=declared?record.acceptance_deadline:declared;
  const remaining=(asDay(endDate)-asDay(today))/DAY;
  const basis=record.offer_validity_basis==='pdf_date'?'Datum aus der Angebots-PDF':record.offer_validity_basis==='pdf_days'?'Angegebene Dauer aus der Angebots-PDF':'AGB-Richtwert: 30 Kalendertage ab Angebotsdatum';
- const detail=`${calendarDay(record.offer_date)?'Angebotsdatum: '+dateText(record.offer_date)+' · ':''}Angebotsgültigkeit bis ${dateText(endDate)} (${basis}). Maßgeblich sind das Originalangebot und gegebenenfalls abweichende Vereinbarungen.`;
+ const detail=`${calendarDay(record.offer_date)?'Angebotsdatum: '+dateText(record.offer_date)+' · ':''}Angebotsgültigkeit bis ${dateText(declared)} (${basis}).${endDate!==declared?' Portal-Annahmefrist bis '+dateText(endDate)+' (nächster Werktag am Betriebsort).':''} Maßgeblich sind das Originalangebot und gegebenenfalls abweichende Vereinbarungen.`;
  return {kind:remaining<0?'offer_expired':remaining<=7?'offer_soon':'offer_valid',label:remaining<0?'Angebot abgelaufen':remaining===0?'Angebot endet heute':`Noch ${remaining} ${remaining===1?'Tag':'Tage'} gültig`,detail,endDate,remaining};
 }
 
 export function recordLinkValidity(record,today=berlinCalendarDate(),now=Date.now()){
- if(!isOpenOffer(record)||typeof record.expires!=='number'||!Number.isFinite(record.expires)||record.expires<=0)return null;
+ if(!isOpenOffer(record))return null;
+ const role=record.state==='insurance_pending'?'Versicherungslink':'Kundenlink';
+ const inactive=Array.isArray(record.links)&&record.links.length>0&&!record.links.some(link=>link.active);
+ if(record.link_permanent===true)return {kind:inactive?'unknown':'offer_valid',label:inactive?'Link nicht aktiv':'Link dauerhaft aktiv',detail:inactive?`${role}: derzeit nicht aktiv.`:`${role}: kein automatisches Ablaufdatum. Der Zugang bleibt bis zur Sperrung, einer neuen Freigabe oder zum jeweiligen Abschluss erreichbar. Nach Ablauf einer eindeutig ermittelten Angebotsfrist bleibt das Angebot einsehbar; für die Annahme ist eine neue Freigabe erforderlich.`};
+ if(typeof record.expires!=='number'||!Number.isFinite(record.expires)||record.expires<=0)return null;
  const expires=new Date(record.expires*1000);
  if(!Number.isFinite(expires.getTime()))return null;
  const endDate=berlinCalendarDate(expires),remaining=(asDay(endDate)-asDay(today))/DAY;
  const clock=new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(expires);
- const role=record.state==='insurance_pending'?'Versicherungslink':'Kundenlink';
  const expired=expires.getTime()<now;
- const inactive=Array.isArray(record.links)&&record.links.length>0&&!record.links.some(link=>link.active);
  const label=expired?'Link abgelaufen':inactive?'Link nicht aktiv':remaining<=0?'Link endet heute':`Link: noch ${remaining} ${remaining===1?'Tag':'Tage'}`;
  return {kind:expired?'offer_expired':inactive?'unknown':remaining<=7?'offer_soon':'offer_valid',label,detail:`${role}: ${expired?'abgelaufen am':inactive?'derzeit nicht aktiv; hinterlegter Ablauf':'nutzbar bis'} ${dateText(endDate)}, ${clock} Uhr (deutsche Ortszeit). Die Gültigkeit des Links ist nicht die vertragliche Angebotsgültigkeit.`,endDate,remaining};
 }
@@ -130,7 +133,7 @@ export function makeRecordRow(document,record,card){
   const section=document.createElement('section');section.className='record-wait-panel';const title=document.createElement('strong'),detail=document.createElement('p'),note=document.createElement('p');title.textContent='Bestellwartezeit gemäß AGB';detail.dataset.waitDetail=record.id;note.className='hint';note.textContent='Vor der Bestellung zusätzlich prüfen: erforderliche Vorauszahlung eingegangen, technische Klärung, gegebenenfalls ordnungsgemäß begonnene gesetzliche Widerrufsfrist abgelaufen, kein rechtzeitig erklärter Widerruf und keine abweichende Vereinbarung.';section.append(title,detail,note);card.prepend(section);
  }
  if(recordOfferValidity(record)){
-  const section=document.createElement('section');section.className='record-wait-panel';const title=document.createElement('strong'),detail=document.createElement('p'),linkDetail=document.createElement('p');title.textContent='Angebotsgültigkeit und Linklaufzeit';detail.dataset.offerDetail=record.id;linkDetail.dataset.linkDetail=record.id;section.append(title,detail,linkDetail);card.prepend(section);
+  const section=document.createElement('section');section.className='record-wait-panel';const title=document.createElement('strong'),detail=document.createElement('p'),linkDetail=document.createElement('p');title.textContent='Angebotsgültigkeit und Kundenlink';detail.dataset.offerDetail=record.id;linkDetail.dataset.linkDetail=record.id;section.append(title,detail,linkDetail);card.prepend(section);
  }
  return row;
 }

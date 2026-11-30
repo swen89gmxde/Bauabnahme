@@ -53,6 +53,11 @@ assert.equal(recordLinkValidity({...opened,links:[{active:false}]},today,now).la
 assert.equal(recordLinkValidity({...opened,state:'insurance_pending'},today,now).detail.startsWith('Versicherungslink'),true);
 assert.equal(recordLinkValidity({...opened,state:'completed'},today,now),null);
 assert.equal(recordLinkValidity({...opened,expires:null},today,now),null);
+assert.equal(recordLinkValidity({...opened,link_permanent:true},'2027-01-01',Date.parse('2027-01-01T12:00:00Z')).label,'Link dauerhaft aktiv');
+assert.equal(recordLinkValidity({...opened,link_permanent:true,expires:null},today,now).label,'Link dauerhaft aktiv');
+assert.equal(recordLinkValidity({...opened,link_permanent:true,links:[{active:false}]},today,now).label,'Link nicht aktiv');
+assert.equal(recordLinkValidity({...opened,link_permanent:true,state:'revoked'},today,now),null);
+assert.equal(recordOfferValidity({...opened,offer_valid_until:'2026-12-25',acceptance_deadline:'2026-12-28'},'2026-12-26').label,'Noch 2 Tage gültig');
 assert.deepEqual(selectRecords([opened,start],{sort:'deadline',today,now}).map(r=>r.id),['open',start.id]);
 assert.deepEqual(selectRecords([opened,start],{filter:'offer_soon',today:'2026-12-17',now}).map(r=>r.id),['open']);
 assert.deepEqual(selectRecords([opened,start],{filter:'offer_expired',today:'2026-12-21',now}).map(r=>r.id),['open']);

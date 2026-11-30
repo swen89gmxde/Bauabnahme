@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light"><meta name="referrer" content="no-referrer"><title>Zahlungszusage bestätigen | Sichtwerk - Neubauer</title><link rel="stylesheet" href="style.css?v=20261109-versicherung-1"><script defer src="vendor/pdf-lib.min.js"></script><script defer src="vendor/signature_pad.umd.min.js"></script><script type="module" src="insurance-app.mjs?v=20261109-versicherung-1"></script></head>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light"><meta name="referrer" content="no-referrer"><title>Zahlungszusage bestätigen | Sichtwerk - Neubauer</title><link rel="stylesheet" href="style.css?v=20261109-versicherung-1"><script defer src="vendor/pdf-lib.min.js"></script><script defer src="vendor/signature_pad.umd.min.js"></script><script type="module" src="insurance-app.mjs?v=20261130-dauerlink-1"></script></head>
 <body><header class="brand"><a href="./"><span class="brandmark">S</span><span>SICHTWERK <b>NEUBAUER</b><small>Zahlungszusage der Versicherung</small></span></a></header><main>
 <div id="insurance-status" class="message" role="status" hidden></div>
 <section id="insurance-loading" class="card"><h1>Zahlungszusage wird geöffnet …</h1></section>
@@ -8,6 +8,7 @@
 <div id="insurance-demo" class="notice" hidden><b>Unverbindliches Muster</b><p>Nur zum Ausprobieren. Es entsteht keine Zahlungszusage und kein Kundenauftrag. Keine echten Daten eintragen.</p></div>
 <p class="eyebrow">Schritt 1 · Versicherung</p><h1>Zahlungszusage bestätigen</h1><p>Bitte prüfen Sie das Angebot und die Anlagen. Der Kunde nimmt das Angebot anschließend selbst an.</p><p id="insurance-offer-label"></p>
 <a id="insurance-original" class="secondary wide" target="_blank" rel="noopener">Vollständiges Angebot öffnen ↗</a><div id="insurance-documents" class="download-list"></div>
+<p id="insurance-acceptance-closed" class="notice" hidden>Die Angebotsgültigkeit ist abgelaufen. Die Unterlagen bleiben einsehbar. Bitte wenden Sie sich für eine neue Freigabe an Sichtwerk – Neubauer.</p>
 <form id="insurance-form">
 <label for="insurance-company">Versicherungsgesellschaft (genaue Bezeichnung)</label><input id="insurance-company" autocomplete="organization" maxlength="160" required>
 <label for="insurance-claim">Schadennummer</label><input id="insurance-claim" maxlength="100" required>

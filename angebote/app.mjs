@@ -1,5 +1,5 @@
 import {saveOfferWithRecovery} from './upload-recovery.mjs?v=20261126-links-2';
-import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261130-gueltigkeit-1';
+import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261130-dauerlink-1';
 import {mountRecordActions,workflowURL,customerTokenFromFragment} from './records.mjs?v=20261126-links-2';
 import {mountOrderStatusEditor} from './order-status.mjs?v=20261127-vorgaenge-1';
 import {renderInsuranceSummary} from './insurance.mjs?v=20261110-eigenanteil-1';
@@ -46,6 +46,7 @@ async function loadCustomer(data,metadata,localFiles=new Map()){
  const nextSteps=$('order-next-steps');if(nextSteps)nextSteps.hidden=true;
  if(originalURL)URL.revokeObjectURL(originalURL);originalURL=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));$('original-pdf').href=originalURL;
  $('offer-title').textContent=metadata.title;$('sign-offer').textContent=metadata.title;$('demo-banner').hidden=!(metadata.demo||metadata.archive_test);
+ $('acceptance-closed').hidden=metadata.acceptance_closed!==true;$('to-sign').hidden=metadata.acceptance_closed===true;
  if(metadata.archive_test)$('demo-banner').innerHTML=metadata.archive_mode==='signed_pdf_only'?'<b>Archivtest – kein Kundenauftrag</b><br>Beim ausdrücklichen Abschluss wird die unterschriebene Muster-PDF geprüft im geschützten Archiv von Sichtwerk gespeichert. Bitte nur mit „TEST“ unterschreiben. Es entsteht kein Auftrag.':'<b>Archivtest – kein Kundenauftrag</b><br>Diese frühere Freigabe verwendet weiterhin die vollständige Paketablage auf STRATO und in Drive. Bitte nur mit „TEST“ unterschreiben. Es entsteht kein Auftrag.';
  $('confirm-text').textContent=metadata.demo||metadata.archive_test?'Ich möchte das Unterschreiben unverbindlich ausprobieren. Es entsteht kein Auftrag.':'Ich habe das Angebot mit allen Seiten gelesen und nehme es mit meiner Unterschrift unverändert an.';
  mountAuthority($('authority-fields'),offer,()=>{invalidateSigned();$('confirm').checked=false;});renderAuthoritySummary($('authority-summary'),null);
