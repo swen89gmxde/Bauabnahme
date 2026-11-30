@@ -1,5 +1,5 @@
 import {saveOfferWithRecovery} from './upload-recovery.mjs?v=20261126-links-2';
-import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261127-vorgaenge-1';
+import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261130-gueltigkeit-1';
 import {mountRecordActions,workflowURL,customerTokenFromFragment} from './records.mjs?v=20261126-links-2';
 import {mountOrderStatusEditor} from './order-status.mjs?v=20261127-vorgaenge-1';
 import {renderInsuranceSummary} from './insurance.mjs?v=20261110-eigenanteil-1';

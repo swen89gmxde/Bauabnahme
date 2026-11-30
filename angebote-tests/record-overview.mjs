@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {recordWait,recordStateLabel,selectRecords} from '../angebote/record-overview.mjs';
+import {recordWait,recordStateLabel,recordOfferValidity,recordLinkValidity,selectRecords,makeRecordRow,updateWaitLabels} from '../angebote/record-overview.mjs';
 
 const signed=(date,extra={})=>({id:date,customer_name:'Mustermann',commission:'AG-2026-11-0110',state:'completed',accepted_at:date,minimum_wait_days:14,...extra});
 const start=signed('2026-11-26T14:00:00Z');
@@ -32,4 +32,45 @@ assert.deepEqual(selectRecords(rows,{query:'bär',filter:'open'}).map(r=>r.id),[
 assert.deepEqual(selectRecords(rows,{filter:'waiting',today:'2026-11-27'}).map(r=>r.id),['b','a']);
 assert.deepEqual(selectRecords(rows,{filter:'elapsed',today:'2026-12-11'}).map(r=>r.id),['b','a']);
 assert.deepEqual(selectRecords(rows,{query:'0112'}).map(r=>r.id),['b']);
-console.log('Record overview: calendar boundaries, local holidays, sorting, searching and status filters passed.');
+
+const now=Date.parse('2026-11-30T10:00:00Z'),today='2026-11-30';
+const opened={id:'open',customer_name:'Beispiel',commission:'AG-MUSTER',revision:1,state:'active',offer_date:'2026-11-20',offer_valid_until:'2026-12-20',offer_validity_basis:'agb_default',expires:Date.parse('2026-12-04T23:30:00Z')/1000,links:[{active:true}]};
+assert.equal(recordOfferValidity(opened,today).label,'Noch 20 Tage gültig');
+assert.match(recordOfferValidity(opened,today).detail,/30 Kalendertage/);
+assert.equal(recordOfferValidity(opened,'2026-12-19').label,'Noch 1 Tag gültig');
+assert.equal(recordOfferValidity(opened,'2026-12-20').label,'Angebot endet heute');
+assert.equal(recordOfferValidity(opened,'2026-12-21').label,'Angebot abgelaufen');
+assert.equal(recordOfferValidity({...opened,offer_valid_until:'2026-02-30'},today).kind,'unknown');
+assert.equal(recordOfferValidity({...opened,offer_valid_until:null},today).kind,'unknown');
+assert.equal(recordOfferValidity({...opened,state:'completed'},today),null);
+assert.equal(recordOfferValidity({...opened,state:'revoked'},today),null);
+assert.equal(recordOfferValidity({...opened,archive_test:true},today),null);
+assert.equal(recordLinkValidity(opened,today,now).label,'Link: noch 5 Tage');
+assert.match(recordLinkValidity(opened,today,now).detail,/05\.12\.2026, 00:30:00/);
+assert.equal(recordLinkValidity(opened,'2026-12-05',Date.parse('2026-12-04T23:15:00Z')).label,'Link endet heute');
+assert.equal(recordLinkValidity(opened,'2026-12-05',Date.parse('2026-12-04T23:45:00Z')).label,'Link abgelaufen');
+assert.equal(recordLinkValidity({...opened,links:[{active:false}]},today,now).label,'Link nicht aktiv');
+assert.equal(recordLinkValidity({...opened,state:'insurance_pending'},today,now).detail.startsWith('Versicherungslink'),true);
+assert.equal(recordLinkValidity({...opened,state:'completed'},today,now),null);
+assert.equal(recordLinkValidity({...opened,expires:null},today,now),null);
+assert.deepEqual(selectRecords([opened,start],{sort:'deadline',today,now}).map(r=>r.id),['open',start.id]);
+assert.deepEqual(selectRecords([opened,start],{filter:'offer_soon',today:'2026-12-17',now}).map(r=>r.id),['open']);
+assert.deepEqual(selectRecords([opened,start],{filter:'offer_expired',today:'2026-12-21',now}).map(r=>r.id),['open']);
+
+// Exercise the right-hand badge and details against a small in-memory DOM.
+class Element {
+ constructor(tag){this.tag=tag;this.dataset={};this.children=[];this.hidden=false;this.textContent='';}
+ append(...elements){this.children.push(...elements);}
+ prepend(...elements){this.children.unshift(...elements);}
+ querySelectorAll(selector){const key=selector.slice(6,-1).replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase());return this.children.flatMap(child=>[...(key in child.dataset?[child]:[]),...child.querySelectorAll(selector)]);}
+}
+const doc={createElement:tag=>new Element(tag)},row=makeRecordRow(doc,opened,doc.createElement('article'));
+updateWaitLabels(row,[opened],today,now);
+assert.equal(row.querySelectorAll('[data-wait-record]')[0].textContent,'Noch 20 Tage gültig');
+assert.equal(row.querySelectorAll('[data-link-record]')[0].textContent,'Link: noch 5 Tage');
+assert.equal(row.querySelectorAll('[data-offer-detail]')[0].hidden,false);
+assert.equal(row.querySelectorAll('[data-link-detail]')[0].hidden,false);
+updateWaitLabels(row,[opened],'2026-12-21',Date.parse('2026-12-21T12:00:00Z'));
+assert.equal(row.querySelectorAll('[data-wait-record]')[0].dataset.waitKind,'offer_expired');
+assert.equal(row.querySelectorAll('[data-link-record]')[0].textContent,'Link abgelaufen');
+console.log('Record overview: calendar boundaries, local holidays, offer and link deadlines, rendered badges, sorting, searching and status filters passed.');

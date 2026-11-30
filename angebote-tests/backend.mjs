@@ -58,6 +58,29 @@ try{
  const {editRecordCases}=await import('./edit-records.mjs');await editRecordCases({assert,fs,path,privateDir,create,meta,expect,admin,guest,alice,bob,json,post,file,source,legal2,sha,metadataJSON});
  const overview=json(await expect(admin,'list',200)).records.find(r=>r.id===A2.id);assert.equal(overview.accepted_at,evidence.accepted_at);assert.equal(overview.signature_date,'2026-10-30');assert.equal(overview.minimum_wait_days,null);assert.equal(overview.archive_test,false);
  const knownWait=await php.run({code:`<?php require '${root}/angebote/server/store.php';$r=['state'=>'archive_pending','attachments'=>[['role'=>'agb','sha256'=>'d43d3b6dfb9d2d2ec0c92eb0bc4ee9d60afd041f8b3570c8edfc2ce52cf0d3f2']],'completion'=>['accepted_at'=>'2026-11-26T14:00:00Z','date'=>'2026-11-25']];echo json_encode(recordOverviewFields($r));`});assert.equal(JSON.parse(knownWait.text).minimum_wait_days,14);assert.equal(JSON.parse(knownWait.text).accepted_at,'2026-11-26T14:00:00Z');checks+=6;
+ const validityCases=[
+  ['Angebotsdatum: 20.11.2026\nGesamtbetrag 1.000,00',true,'2026-12-20','agb_default'],
+  ['Datum: 20.11.2026\nAngebot gültig bis 05.12.2026',true,'2026-12-05','pdf_date'],
+  ['Angebotsdatum: 20.11.2026\nDieses Angebot ist 15 Kalendertage gültig.',true,'2026-12-05','pdf_days'],
+  ['Angebotsdatum: 20.11.2026\nGültig bis: 5.12.2026',false,'2026-12-05','pdf_date'],
+  ['Angebotsdatum: 20.11.2026\nAngebotsgültigkeit: 10 Tage',false,'2026-11-30','pdf_days'],
+  ['Angebotsdatum: 20.11.2026\nZahlungsziel: 14 Tage',false,null,null],
+  ['Angebotsdatum: 20.11.2026\nAngebot gültig bis 05.12.2026\nGültig bis 06.12.2026',true,null,null],
+  ['Angebotsdatum: 20.11.2026\nAngebot gültig für zwei Wochen',true,null,null],
+  ['Angebotsdatum: 20.11.2026\nAngebotsgültigkeit: 10 Werktage',true,null,null],
+  ['Angebotsdatum: 20.11.2026\nDas Angebot ist freibleibend.',true,null,null],
+  ['Angebotsdatum: 31.02.2026',true,null,null],
+  ['Zahlungsziel: 14 Tage',true,null,null],
+ ];
+ for(const [offerText,known,until,basis] of validityCases){
+  const record={state:'active',sha256:'a'.repeat(64),checkout:{version:2,source_sha256:'a'.repeat(64),source_pages:[{number:1,text:offerText}]}};
+  const encoded=Buffer.from(JSON.stringify(record)).toString('base64'),result=await php.run({code:`<?php $r=json_decode(base64_decode('${encoded}'),true);require_once '${root}/angebote/server/order-status.php';echo json_encode(overviewOfferValidity($r,${known?'true':'false'}));`});const actual=JSON.parse(result.text);assert.equal(actual.offer_valid_until,until,offerText);assert.equal(actual.offer_validity_basis,basis,offerText);checks+=2;
+ }
+ // Owner summary includes derived dates, never the original text, and never rewrites historical records.
+ const openRecord={state:'active',sha256:'b'.repeat(64),attachments:[{role:'agb',sha256:'d43d3b6dfb9d2d2ec0c92eb0bc4ee9d60afd041f8b3570c8edfc2ce52cf0d3f2'}],checkout:{version:2,source_sha256:'b'.repeat(64),source_pages:[{number:1,text:'Angebotsdatum: 20.11.2026\nBeispieltext nur im Original'}]}};
+ for(const variant of [openRecord,{...openRecord,archive_test:true},{...openRecord,sha256:'c'.repeat(64)},{...openRecord,state:'revoked'}]){
+  const encoded=Buffer.from(JSON.stringify(variant)).toString('base64'),result=await php.run({code:`<?php $r=json_decode(base64_decode('${encoded}'),true);require_once '${root}/angebote/server/store.php';echo json_encode(recordOverviewFields($r));`});const actual=JSON.parse(result.text);assert.equal(actual.offer_valid_until,variant===openRecord?'2026-12-20':null);assert.ok(!result.text.includes('Beispieltext'));checks+=2;
+ }
  const {archiveCases}=await import('./archive-cases.mjs');await archiveCases({fs,path,privateDir,create,meta,unlock,client,expect,admin,alice,bob,json,post,file,source,signed,randomBytes,runWorker:async()=>php.run({code:`<?php require '${root}/angebote/server/store.php';$config=require '${privateDir}/config.php';$dataDir='${privateDir}/data';echo json_encode(runArchiveQueue());`}),checks:(n=1)=>checks+=n});
  console.log(JSON.stringify({checks,result:'passed',coverage:['required legal checkbox enforced and archived','commission/customer isolation','private attachments','new releases ignore legacy PIN parameters and use a 256-bit link','historical PIN gate and rate limit unchanged','new revision revokes old link','completion closes all customer routes','idempotent completion retry','signed archive access','immutable legal snapshots','automatic master release','fail closed on damaged master','Drive archive verified before link closure','pending signature immutable','transfer retries without duplicates','Google checksum and permissions readback','pending survives reload and expiry','missing Drive setup blocks release']}));
 }finally{await php.exit();}

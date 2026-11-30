@@ -4,9 +4,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d2d39"><meta name="color-scheme" content="light"><meta name="referrer" content="no-referrer">
 <title>Angebot unterschreiben · Sichtwerk – Neubauer</title>
-<link rel="stylesheet" href="style.css?v=20261127-vorgaenge-1">
+<link rel="stylesheet" href="style.css?v=20261130-gueltigkeit-1">
 <script defer src="vendor/pdf-lib.min.js"></script><script defer src="vendor/signature_pad.umd.min.js"></script>
-<script type="module" src="app.mjs?v=20261127-vorgaenge-1"></script>
+<script type="module" src="app.mjs?v=20261130-gueltigkeit-1"></script>
 </head>
 <body>
 <header class="brand"><a href="./" aria-label="Startseite"><span class="brandmark" aria-hidden="true">S</span><span>SICHTWERK <b>NEUBAUER</b><small>Ihr Angebot. Einfach unterschreiben.</small></span></a></header>
@@ -146,8 +146,8 @@
 <section id="records-admin" class="records-overview" hidden>
 <p class="hint">Wähle einen Vorgang aus, um Kundenlink, Unterlagen und Auftragsstatus zu öffnen.</p>
 <div class="record-filters"><label class="records-search">Suchen<input id="records-search" type="search" placeholder="Kunde, Kommission oder Angebotsnummer" autocomplete="off"></label>
-<label>Sortierung<select id="records-sort"><option value="customer">Kunde A–Z</option><option value="commission">Kommission (neueste zuerst)</option><option value="newest">Zuletzt erstellt</option><option value="deadline">Wartezeit endet zuerst</option></select></label>
-<label>Anzeige<select id="records-filter"><option value="all">Alle Vorgänge</option><option value="open">Offene Angebote</option><option value="signed">Unterschrieben</option><option value="waiting">Wartezeit läuft</option><option value="elapsed">Wartezeit abgelaufen</option><option value="closed">Abgeschlossen / gesperrt</option></select></label></div>
+<label>Sortierung<select id="records-sort"><option value="customer">Kunde A–Z</option><option value="commission">Kommission (neueste zuerst)</option><option value="newest">Zuletzt erstellt</option><option value="deadline">Frist endet zuerst</option></select></label>
+<label>Anzeige<select id="records-filter"><option value="all">Alle Vorgänge</option><option value="open">Offene Angebote</option><option value="offer_soon">Angebot endet in ≤ 7 Tagen</option><option value="offer_expired">Angebot abgelaufen</option><option value="signed">Unterschrieben</option><option value="waiting">Wartezeit läuft</option><option value="elapsed">Wartezeit abgelaufen</option><option value="closed">Abgeschlossen / gesperrt</option></select></label></div>
 <div class="record-list-toolbar"><label class="check"><input id="records-trash" type="checkbox"><span>Papierkorb anzeigen</span></label><button id="load-records" type="button" class="secondary compact">Aktualisieren</button></div>
 <p id="records-count" class="small" role="status" aria-live="polite"></p><div id="record-list"></div>
 <p class="hint">Die Bestellwartezeit ist eine interne Übersicht nach AGB. Der Ablauf allein erteilt keine Bestellfreigabe.</p></section>

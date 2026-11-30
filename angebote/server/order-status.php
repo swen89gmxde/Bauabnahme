@@ -88,6 +88,62 @@ function orderStatusVisibleToOwner(array $record): bool {
 
 // Read-only owner summary: acceptance is recorded when the signed acceptance reaches
 // the portal, independently of later archival. Only verified AGB editions qualify.
+// Offer validity is advisory and separate from the server's exact access expiry.
+// Do not change a record or its frozen checkout when deriving owner-only dates.
+function overviewOfferDate(string $value): ?string {
+    if (!preg_match('/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/D', $value, $m)
+        || !checkdate((int)$m[2], (int)$m[1], (int)$m[3])) return null;
+    return sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
+}
+
+function overviewOfferValidity(array $record, bool $knownAgb): array {
+    $unknown = ['offer_date'=>null, 'offer_valid_until'=>null, 'offer_validity_basis'=>null];
+    if (!in_array($record['state'] ?? '', ['active','insurance_pending'], true) || !empty($record['archive_test'])) return $unknown;
+    $checkout = $record['checkout'] ?? [];
+    if (($checkout['version'] ?? null) !== 2 || !preg_match('/^[a-f0-9]{64}$/D', (string)($record['sha256'] ?? '')) || !hash_equals((string)$record['sha256'], (string)($checkout['source_sha256'] ?? ''))
+        || empty($checkout['source_pages'][0]['text'])) return $unknown;
+    $pages = $checkout['source_pages'];
+    $first = implode("\n", array_slice(explode("\n", $pages[0]['text']), 0, 40));
+    $datePattern = '(\d{1,2}\.\d{1,2}\.\d{4})(?!\d)';
+    preg_match_all('/\bAngebots[\s-]*datum\s*:?\s*'.$datePattern.'/iu', $first, $dates);
+    if (!$dates[1]) preg_match_all('/(?:^|\n)\s*Datum\s*:?\s*'.$datePattern.'/iu', $first, $dates);
+    $dateValues = array_unique(array_map('overviewOfferDate', $dates[1]));
+    $offerDate = count($dateValues) === 1 ? reset($dateValues) : null;
+    $unknown['offer_date'] = $offerDate;
+
+    $text = implode("\n", array_column($pages, 'text'));
+    $text = str_replace("\u{00AD}", '', $text);
+    $flat = preg_replace('/\s+/u', ' ', $text) ?? '';
+    // Explicit date / duration wins over the AGB default. Ambiguities are not guessed.
+    $label = '(?:Angebotsgültigkeit|Gültigkeit\s+des\s+Angebots|Annahmefrist|Bindefrist)';
+    $dateLabel = '(?:'.$label.'\s*:?\s*(?:bis\s*)?|(?:Angebot\s+(?:ist\s+)?(?:gültig|bindend)\s+bis\s*)|(?:Gültig(?:keit)?\s+bis\s*))';
+    preg_match_all('/'.$dateLabel.'(?:zum\s+|einschließlich\s+)?\s*:?\s*'.$datePattern.'/iu', $flat, $explicit);
+    $explicitDates = array_unique(array_map('overviewOfferDate', $explicit[1]));
+    preg_match_all('/(?:'.$label.'\s*:?\s*(?:für\s+)?(\d{1,3})\s*(?:Kalender\s*|Werk\s*)?Tage\b|\bAngebot\s+(?:ist\s+)?(?:für\s+)?(\d{1,3})\s*(?:Kalender\s*|Werk\s*)?Tage\s+(?:gültig|bindend)\b|\bAngebot\s+(?:ist\s+)?(?:gültig|bindend)\s+für\s+(\d{1,3})\s*(?:Kalender\s*|Werk\s*)?Tage\b)/iu', $flat, $durations, PREG_SET_ORDER);
+    $days = [];
+    foreach ($durations as $match) {
+        if (preg_match('/Werk\s*Tage/iu', $match[0])) return $unknown;
+        foreach (array_slice($match, 1) as $v) if ($v !== '') $days[] = (int)$v;
+    }
+    $days = array_unique($days);
+    if (preg_match('/\b(?:freibleibend|unverbindlich|solange\s+Vorrat)\b/iu', $flat)) return $unknown;
+    if ($explicitDates) {
+        if (count($explicitDates) !== 1 || !($until = reset($explicitDates)) || ($offerDate && $until < $offerDate) || $days) return $unknown;
+        return ['offer_date'=>$offerDate, 'offer_valid_until'=>$until, 'offer_validity_basis'=>'pdf_date'];
+    }
+    if (!$offerDate) return $unknown;
+    if ($days) {
+        if (count($days) !== 1 || ($n = reset($days)) < 1 || $n > 366) return $unknown;
+        $basis = 'pdf_days';
+    } else {
+        if (!$knownAgb || preg_match('/'.$label.'|\bgültig(?:keit)?\s+(?:bis|für)\b|\bAngebot\s+(?:ist\s+)?[^.\n]{0,50}\b(?:gültig|bindend)\b/iu', $flat)) return $unknown;
+        $n = 30;
+        $basis = 'agb_default';
+    }
+    $until = (new DateTimeImmutable($offerDate, new DateTimeZone('Europe/Berlin')))->modify('+'.$n.' days')->format('Y-m-d');
+    return ['offer_date'=>$offerDate, 'offer_valid_until'=>$until, 'offer_validity_basis'=>$basis];
+}
+
 function recordOverviewFields(array $record): array {
     $agb = null;
     foreach ($record['attachments'] ?? [] as $file) if (($file['role'] ?? '') === 'agb') { $agb = $file; break; }
@@ -96,15 +152,16 @@ function recordOverviewFields(array $record): array {
         'afe488f3da5b9835adf8c5cc27e5b8b1a53f072667b3ee975a80e9fb596fda8a',
         'd43d3b6dfb9d2d2ec0c92eb0bc4ee9d60afd041f8b3570c8edfc2ce52cf0d3f2',
     ];
+    $knownAgb = in_array($agb['sha256'] ?? '', $known, true);
     $status = orderStatusVisibleToOwner($record) ? loadOrderStatus($record['id']) : [];
     return [
         'accepted_at' => $record['completion']['accepted_at'] ?? null,
         'signature_date' => $record['completion']['date'] ?? null,
         'archive_test' => !empty($record['archive_test']),
-        'minimum_wait_days' => in_array($agb['sha256'] ?? '', $known, true) ? 14 : null,
+        'minimum_wait_days' => $knownAgb ? 14 : null,
         'ordered_on' => $status['schedule']['ordered_on'] ?? '',
         'order_status_closed' => !empty($status['closed_at']),
-    ];
+    ] + overviewOfferValidity($record, $knownAgb);
 }
 
 function orderStatusHasInsurer(array $record): bool {
