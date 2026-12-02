@@ -70,8 +70,7 @@ function enteredTime(input, installationDate) {
 
 function scheduleEntries(schedule) {
   const entries = [];
-  if (schedule.advance_received) entries.push(['Vorauszahlung', 'Eingegangen']);
-  if (schedule.ordered_on) entries.push(['Bestellung beim Hersteller', formatDate(schedule.ordered_on)]);
+  if (schedule.ordered_on) entries.push(['Beim Hersteller bestellt am', formatDate(schedule.ordered_on)]);
   if (schedule.delivery_week) {
     const [year, week] = schedule.delivery_week.split('-W');
     entries.push(['Voraussichtliche Lieferwoche', 'KW ' + week + '/' + year]);
@@ -108,6 +107,7 @@ export function orderStatusMessage(status, audience, href) {
     : 'Über diesen persönlichen Link sehen Sie den Stand Ihres Auftrags und können Ihre bereitgestellten Rechnungen herunterladen.';
   const ownInvoice = status.files.find(file => file.audience === 'customer');
   const details = scheduleEntries(status.schedule).map(([label, value]) => label + ' – ' + value);
+  if (status.schedule.advance_received) details.unshift('Vorauszahlung eingegangen');
   if (ownInvoice) details.push('Ihre ' + INVOICE_LABELS[ownInvoice.kind] + ' steht zum Download bereit.');
   return [
     'Guten Tag ' + status.customer_name + ',',
@@ -360,14 +360,18 @@ function showOrderStatusPage() {
     } else {
       heading.textContent = 'Auftragsstatus';
       const entries = scheduleEntries(state.schedule);
-      if (!entries.length) {
+      if (state.schedule.advance_received) {
+        appendText(content, 'p', 'Vorauszahlung eingegangen', 'payment-received');
+      }
+      if (!entries.length && !state.schedule.advance_received) {
         appendText(content, 'p', 'Ihr Auftrag ist angenommen. Wir informieren Sie, sobald es Neuigkeiten gibt.');
-      } else {
+      } else if (entries.length) {
         const list = document.createElement('dl');
-        list.className = 'order-schedule-list';
+        list.className = 'status-milestones';
         for (const [label, value] of entries) {
-          appendText(list, 'dt', label);
-          appendText(list, 'dd', value);
+          const milestone = appendText(list, 'div', '');
+          appendText(milestone, 'dt', label);
+          appendText(milestone, 'dd', value);
         }
         content.append(list);
       }
@@ -381,22 +385,27 @@ function showOrderStatusPage() {
       downloadFeedback.setAttribute('role', 'status');
       downloadFeedback.hidden = true;
       for (const file of state.files) {
-        const button = appendText(files, 'button', '', file.due_date ? 'secondary invoice-with-due' : 'secondary');
+        const button = appendText(files, 'button', '', 'secondary status-invoice');
         if (file.due_date) {
           const [year,,day] = file.due_date.split('-');
           const badge = appendText(button, 'time', '', 'invoice-due-date');
           badge.dateTime = file.due_date;
           badge.setAttribute('aria-label', 'Fälligkeitsdatum ' + formatDate(file.due_date));
+          appendText(badge, 'span', 'Fällig am', 'calendar-caption');
           appendText(badge, 'span', INVOICE_MONTH.format(new Date(file.due_date + 'T00:00:00Z')));
           appendText(badge, 'strong', day);
           appendText(badge, 'span', year);
         }
         const body = appendText(button, 'span', INVOICE_LABELS[file.kind] + ' herunterladen', 'invoice-download-body');
         appendText(body, 'small', file.name);
-        if (file.due_date) {
-          const paidAdvance = file.kind === 'advance' && state.schedule?.advance_received;
-          appendText(body, 'small', paidAdvance ? 'Vorauszahlung eingegangen' : invoiceDueText(file.due_date, today), 'invoice-due-text');
+        if (file.kind === 'advance' && state.schedule?.advance_received) {
+          appendText(body, 'strong', 'Vorauszahlung eingegangen', 'invoice-status received');
+        } else if (file.due_date) {
+          const dueClass = file.due_date <= today ? 'due-now' : 'upcoming';
+          appendText(body, 'strong', invoiceDueText(file.due_date, today), 'invoice-status ' + dueClass);
         }
+        const arrow = appendText(button, 'span', '↓', 'download-arrow');
+        arrow.setAttribute('aria-hidden', 'true');
         button.type = 'button';
         button.onclick = async () => {
           button.disabled = true;
