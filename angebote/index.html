@@ -8,6 +8,7 @@
 <script defer src="vendor/pdf-lib.min.js"></script><script defer src="vendor/signature_pad.umd.min.js"></script>
 <script type="module" src="app.mjs?v=20261202-versandstatus"></script>
 <link rel="stylesheet" href="kundenstatus.css?v=20261202-versandstatus">
+<link rel="stylesheet" href="ablauf.css?v=20261202-kompakt">
 </head>
 <body class="kundenstatus angebotsportal">
 <header class="brand"><a href="./" aria-label="Startseite"><img class="status-mascot" src="sichtwerk-maskottchen.webp" width="106" height="220" alt=""><span>SICHTWERK <b>NEUBAUER</b><small>Ihr Angebot. Einfach unterschreiben.</small></span></a></header>
@@ -52,29 +53,25 @@
 <div class="success-icon" aria-hidden="true">✓</div><p class="eyebrow">Schritt 3 von 3</p><h1 id="completion-title">Unterschrift prüfen</h1><p id="completion-text">Name, Datum und Unterschrift stehen jetzt in der PDF. Bitte prüfen Sie die Vorschau.</p>
 <div id="completed-offer-copy" hidden></div>
 <a id="completed-status-link" class="secondary compact status-shortcut" hidden>Meinen Auftragsstatus öffnen</a>
-<section id="order-next-steps" class="notice next-steps" aria-labelledby="next-steps-heading" tabindex="-1" hidden>
+<section id="order-next-steps" class="flow-inline" aria-labelledby="next-steps-heading" tabindex="-1" hidden>
 <h2 id="next-steps-heading">So geht es weiter</h2>
 <p id="next-steps-demo" hidden>Beispiel für einen echten Auftrag.</p>
-<ol>
+<ol class="flow-steps" role="list">
 <li id="next-steps-payment">
-<strong id="next-steps-payment-title">Vorauszahlungsrechnung</strong>
-<p id="next-steps-payment-legacy">Wenn eine Vorauszahlung vereinbart ist, senden wir Ihnen den Link zur Rechnung im Lexware-Kundencenter per Nachricht.</p>
-<p id="next-steps-status-customer" hidden>Sie erhalten Ihren persönlichen Statuslink per Nachricht. Im Auftragsstatus können Sie Ihr unterschriebenes Angebot herunterladen oder an Ihre eigene E-Mail-Adresse senden lassen. Dafür ist die Angabe einer E-Mail-Adresse freiwillig. Der Statuslink bleibt in der Regel bis zum Projektabschluss und zum vollständigen Zahlungseingang der Schlussrechnung aktiv. Dort finden Sie Ihre bereitgestellten Rechnungen, die voraussichtliche Lieferwoche und den vereinbarten Montagetermin. Bei einer neuen Rechnung oder Terminänderung informieren wir Sie per Nachricht. Bitte speichern Sie Ihre Rechnungen für Ihre Unterlagen, bevor der Statuslink nach Auftragsabschluss geschlossen wird.</p>
+<h3 id="next-steps-payment-title">Vorauszahlungsrechnung</h3>
+<p id="next-steps-payment-legacy">Falls eine Vorauszahlung vereinbart ist, schicken wir Ihnen den Link zur Rechnung im Lexware-Kundencenter.</p>
+<p id="next-steps-status-customer" hidden>Mit Ihrem persönlichen Statuslink laden Sie Angebot und Rechnungen herunter. Bei neuen Rechnungen und Terminen melden wir uns.</p>
 </li>
 <li id="next-steps-insurance" hidden>
-<strong>Abrechnung mit der Versicherung</strong>
-<p>Die Abrechnung erfolgt wie im Angebot vereinbart. Für diesen Auftrag ist keine Vorauszahlung vorgesehen.</p>
-<p id="next-steps-status-insurance" hidden>Über Ihren persönlichen Statuslink können Sie Ihr unterschriebenes Angebot herunterladen, es per E-Mail anfordern und Ihre Liefer- und Montagermine einsehen. Sobald Termine feststehen oder sich ändern, informieren wir Sie. Die Rechnung zur Direktabrechnung erhält der Versicherer über einen eigenen Link.</p>
+<h3>Direktabrechnung mit der Versicherung</h3>
+<p>Eine Vorauszahlung entfällt. <span id="next-steps-status-insurance" hidden>Ihr Versicherer erhält seine Rechnung über einen eigenen Link.</span></p>
 </li>
-<li>
-<strong>Bestellung beim Hersteller</strong>
-<p>Wir bestellen die benötigten Bauelemente nach technischer Klärung und Ablauf der vereinbarten Wartezeit. <span id="next-steps-withdrawal">Eine für die Bestellung geltende Widerrufsfrist warten wir ebenfalls ab.</span><span id="next-steps-payment-required"> Eine vereinbarte Vorauszahlung muss vorher eingegangen sein.</span></p>
-</li>
-<li>
-<strong>Lieferwoche und Einbautermin</strong>
-<p>Nach Erhalt der Auftragsbestätigung des Herstellers teilen wir Ihnen die voraussichtliche Lieferwoche mit. Bei vereinbarter Direktanlieferung stimmt der Hersteller den genauen Liefertermin mit Ihnen ab. Dazu geben wir ihm Ihre Telefonnummer weiter, soweit sie für die Terminabstimmung oder Anlieferung benötigt wird. Ist eine Montage vereinbart, besprechen wir den Einbautermin mit Ihnen, sobald die Lieferwoche bekannt ist oder die Ware da ist.</p>
-</li>
+<li><h3>Wir bestellen beim Hersteller</h3>
+<p>Wir klären die Technik und warten die vereinbarte Wartezeit ab.<span id="next-steps-withdrawal"> Das gilt auch für eine anwendbare Widerrufsfrist.</span><span id="next-steps-payment-required"> Eine vereinbarte Vorauszahlung muss eingegangen sein.</span></p></li>
+<li><h3>Wir melden uns mit der Lieferwoche</h3>
+<p>Bei Direktanlieferung vereinbart der Hersteller den Termin mit Ihnen. Einen vereinbarten Einbau stimmen wir mit Ihnen ab.</p></li>
 </ol>
+<a class="flow-more" href="ablauf.html" target="_blank" rel="noopener">Fragen zu Unterlagen, Zahlung und Terminen</a>
 </section>
 <div class="pdf-view"><canvas id="signed-canvas" aria-label="Vorschau der unterschriebenen Seite"></canvas></div>
 <a id="preview-pdf" class="secondary wide" target="_blank" rel="noopener" hidden>Vollständige PDF mit Erklärung prüfen ↗</a>

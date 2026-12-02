@@ -1,0 +1,80 @@
+.flow-guide .flow-lead {
+  max-width: 62ch;
+  margin: 0 0 1.25rem;
+  color: #405c61;
+}
+.kundenstatus .flow-guide h1 { margin-bottom: .6rem; }
+.flow-inline {
+  margin: 1.25rem 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid #cfdfd9;
+  border-radius: 14px;
+}
+.kundenstatus .flow-inline > h2 { margin: 0 0 .75rem; }
+.flow-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  counter-reset: step;
+}
+.flow-steps li {
+  counter-increment: step;
+  position: relative;
+  padding: .7rem 0 .7rem 2.85rem;
+}
+.flow-steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: .7rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: #e2efe9;
+  color: #205346;
+  font: 700 1rem/1 Arial, sans-serif;
+}
+.kundenstatus .flow-steps :is(h2,h3) {
+  font-size: 1.15rem;
+  line-height: 1.35;
+  margin: 0 0 .2rem;
+}
+.flow-steps p, .flow-details p, .flow-lead {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.flow-steps p { margin: 0; color: #344f55; }
+.flow-details {
+  border-top: 1px solid #cadbd5;
+  margin-top: 1rem;
+}
+.flow-details details { border-bottom: 1px solid #dce6e2; }
+.flow-details summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .8rem 0;
+  min-height: 44px;
+  font-size: 1rem;
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+.flow-details summary::-webkit-details-marker { display: none; }
+.flow-details summary::after {
+  content: '';
+  border: solid #386458;
+  border-width: 0 2px 2px 0;
+  width: .44rem;
+  height: .44rem;
+  flex: none;
+  transform: rotate(45deg);
+  margin-right: .4rem;
+}
+.flow-details details[open] summary::after { transform: rotate(225deg); }
+.flow-details summary:focus-visible { outline: 3px solid #397363; outline-offset: 3px; }
+.flow-details p { max-width: 65ch; margin: 0 0 .85rem; }
+.flow-more { display: inline-block; padding: .7rem 0; color: #255e50; font-size: 1rem; }
