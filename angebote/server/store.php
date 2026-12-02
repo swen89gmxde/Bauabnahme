@@ -217,7 +217,7 @@ function completeOffer(string $token,array $meta,array $file): array {
  if($authority)$r['completion']['authority']=$authority+['accepted_at'=>$acceptedAt];
  $r['archive']=['state'=>'pending','root_id'=>$drive['folder_id']??null,'files'=>[],'attempts'=>0,'next_attempt'=>0];
  if(isset($r['checkout'])){$r['completion']['order_consent']=['accepted'=>true,'checkout_hash'=>checkoutHash($r['checkout']),'button'=>!empty($r['archive_test'])?'Archivtest abschließen':'Zahlungspflichtig bestellen','accepted_at'=>$acceptedAt];$r['customer_copy']=['state'=>customerCopyMethod($r)==='email'?'pending':'manual_required','requested_at'=>$acceptedAt,'attempts'=>0,'next_attempt'=>0];if(!empty($r['copy_consent']))$r['completion']['copy_consent']=$r['copy_consent']+['accepted'=>true,'accepted_at'=>$acceptedAt];}
- saveJson(recordPath($id).'/record.json',$r);return archiveResult(runOfferArchive(sendCustomerCopy($r)));
+ saveJson(recordPath($id).'/record.json',$r);return firstStatusResult(runOfferArchive(sendCustomerCopy($r)));
 }
 function syncBundledLegal(): void {
  global $dataDir;$manifest=dirname(__DIR__).'/legal-current.json';if(!is_file($manifest))return;$raw=(string)file_get_contents($manifest);$digest=hash('sha256',$raw);$lock=lockPortal('legal');$current=legalMasters();if(($current['bundle_digest']??'')===$digest){releasePortal($lock);return;}$bundle=json_decode($raw,true);if(!is_array($bundle)||!is_array($bundle['documents']??null))abortPortal('Die Vertragsvorlagen-Freigabe ist ungültig.',503);

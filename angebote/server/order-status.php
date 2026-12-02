@@ -430,13 +430,13 @@ function orderStatusInvalid(): never {
     abortPortal('Dieser Statuslink ist geschlossen oder ungültig.', 410, 'status_link_closed');
 }
 
-function orderStatusAccess(string $token): array {
+function orderStatusAccess(string $token, bool $write = false): array {
     if (!preg_match('/^([a-f0-9]{64})\.([a-f0-9]{64})$/D', $token, $parts)) orderStatusInvalid();
     [, $id, $secret] = $parts;
     $record = readJson(recordPath($id).'/record.json');
     if (!$record) orderStatusInvalid();
     lockPortal('scope:'.$record['scope'], LOCK_SH);
-    lockPortal('record:'.$id, LOCK_SH);
+    lockPortal('record:'.$id, $write ? LOCK_EX : LOCK_SH);
     $record = readJson(recordPath($id).'/record.json');
     if (!$record || !orderStatusCurrent($record)) orderStatusInvalid();
     $status = loadOrderStatus($id);
@@ -454,11 +454,15 @@ function publicOrderStatus(array $record, array $status, string $audience): arra
         $view['claim_number'] = $record['insurance']['receipt']['claim_number'] ?? '';
     } else {
         $view['schedule'] = $status['schedule'];
+        $view['offer_copy'] = orderDocumentMode($record);
     }
     return $view;
 }
 
 function orderStatusDownload(array $record, array $status, string $audience, string $requested): never {
+    if ($requested === 'signed-offer' && $audience === 'customer') {
+        downloadFile(ownerSignedPath($record), 'Unterschriebenes_Angebot.pdf', 'application/pdf');
+    }
     foreach ($status['files'] as $file) {
         if ($file['audience'] !== $audience || !hash_equals($file['id'], $requested)) continue;
         $path = orderStatusInvoicePath($record['id'], $file['id']);
@@ -469,4 +473,63 @@ function orderStatusDownload(array $record, array $status, string $audience, str
         downloadFile($path, $file['name'], $file['mime']);
     }
     abortPortal('Diese Rechnung ist hier nicht verfügbar.', 404);
+}
+
+
+// Read only while the signing request holds the record lock. A completed signing
+// link cannot be used later to look up a status token.
+function firstStatusResult(array $r): array {
+    $result = archiveResult($r);
+    if (!orderStatusCurrent($r)) return $result;
+    $status = loadOrderStatus($r['id']);
+    if (empty($status['customer_secret']) || !empty($status['closed_at'])) return $result;
+    return $result + ['customer_status_token'=>$r['id'].'.'.$status['customer_secret'],
+                      'offer_copy'=>orderDocumentMode($r)];
+}
+
+function orderDocumentMode(array $r): string {
+    $size = ($r['archive']['files']['signed']['size'] ?? 0);
+    if ($size > 11 * 1024 * 1024) return 'download';
+    $full = ($r['customer_copy']['state'] ?? '') === 'manual_required'
+        && customerCopyMethod($r) === 'whatsapp'
+        && $size + array_sum(array_column($r['attachments'], 'size')) <= 11 * 1024 * 1024;
+    return $full ? 'full' : 'signed';
+}
+
+function emailOrderDocument(array $r, array $status, array $input): array {
+    $to = checkoutEmail($input['email'] ?? null);
+    if ($to !== ($input['confirmation'] ?? null)) abortPortal('Die E-Mail-Adressen stimmen nicht überein.');
+    $mode = orderDocumentMode($r);
+    if ($mode === 'download' || ($input['mode'] ?? '') !== $mode)
+        abortPortal('Die verfügbaren Unterlagen haben sich geändert. Bitte den Auftragsstatus erneut öffnen.', 409);
+    $now = time();
+    $attempts = array_values(array_filter($status['copy_mail_attempts'] ?? [], fn($t) => $t > $now - 86400));
+    if (count($attempts) >= 5 || ($attempts && end($attempts) > $now - 60))
+        abortPortal('Bitte später erneut versuchen. Sie können das Angebot jederzeit über Ihren aktiven Statuslink herunterladen.', 429);
+    $path = ownerSignedPath($r);
+    $files = [['path'=>$path, 'name'=>'Unterschriebenes_Angebot.pdf', 'mime'=>'application/pdf']];
+    $body = 'Anbei erhalten Sie auf Ihren Wunsch Ihr unterschriebenes Angebot. Bitte speichern Sie die PDF für Ihre Unterlagen.';
+    if ($mode === 'full') {
+        $files = customerCopyFiles($r);
+        $body = checkoutSummaryText($r)."\nAnnahme eingegangen am ".$r['completion']['accepted_at']
+              .". Auf Ihren anschließenden Wunsch erhalten Sie die vollständige Vertragskopie per E-Mail. Bitte speichern Sie die Anlagen.";
+    }
+    $settings = completionNotificationSettings();
+    $from = $settings['from'];
+    $message = ['from'=>$from, 'to'=>$to, 'body'=>$body,
+        'subject'=>$mode === 'full' ? 'Ihre Vertragsunterlagen von Sichtwerk' : 'Ihr unterschriebenes Angebot von Sichtwerk',
+        'message_id'=>'<sichtwerk.kopie.'.bin2hex(random_bytes(16)).'@'.substr(strrchr($from, '@'), 1).'>'];
+    $attempts[] = $now;
+    $status['copy_mail_attempts'] = $attempts;
+    saveOrderStatus($r['id'], $status);
+    if (!submitCustomerCopy($message, $settings, $files))
+        abortPortal('Der Maildienst hat die Nachricht nicht angenommen. Bitte nutzen Sie den PDF-Download.', 503);
+    if ($mode === 'full') {
+        $r['customer_copy']['state'] = 'submitted';
+        $r['customer_copy']['submitted_at'] = gmdate(DATE_ATOM);
+        $r['customer_copy']['customer_requested_email'] = $to;
+        saveJson(recordPath($r['id']).'/record.json', $r);
+        purgeTemporaryDocuments($r);
+    }
+    return ['ok'=>true, 'offer_copy'=>orderDocumentMode($r)];
 }

@@ -202,6 +202,8 @@ try {
   assert.equal((await statusView(insurer)).files[0].due_date, '2026-12-20');
   assert.equal((await statusView(insuranceCustomer)).files.some(file => file.due_date === '2026-12-20'), false);
   assert.equal((await statusView(insuranceCustomer)).files[0].id, customerFile);
+  await download(insurer, 'signed-offer', 404);
+  await expect(guest, 'order-status-email', 410, {token:insurer, body:{}});
   await download(insurer, customerFile, 404);
   await download(insuranceCustomer, insuranceFile, 404);
 

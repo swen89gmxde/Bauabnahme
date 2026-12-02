@@ -103,3 +103,25 @@
   .status-invoice .invoice-due-date { width: 50px; }
   .download-arrow { display: none; }
 }
+.contract-copy {
+  margin: 22px 0 12px;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid #cfdfd9;
+  border-radius: 14px;
+  background: #f5f9f7;
+}
+.kundenstatus .contract-copy h2 { margin: 0 0 12px; font-size: 21px; }
+.copy-email { margin-top: 12px; }
+.copy-email summary { cursor: pointer; color: #24574e; font-weight: 700; font-size: 16px; padding: 6px 0; }
+.copy-email label { font-size: 16px; margin: 12px 0; }
+.copy-email input { margin-top: 5px; }
+.copy-feedback:empty { display: none; }
+.status-shortcut { margin-bottom: 18px; }
+.angebotsportal .steps { background: white; border: 1px solid #d7e2df; border-radius: 12px; padding: 12px; }
+.angebotsportal .steps [aria-current] b { background: #275b54; }
+.angebotsportal .checkout-summary { background: #f2f7f5; border-color: #b8cfc6; }
+.angebotsportal .order-status-editor form { padding: 16px; border: 1px solid #d7e2df; border-radius: 12px; }
+.angebotsportal .order-status-editor h4 { margin-top: 0; }
+.angebotsportal .next-steps li + li { border-top: 1px solid #d2ded9; padding-top: 12px; }
+
+.has-status-copy > :is(h2, #return-storage, #download-pdf) { display: none; }

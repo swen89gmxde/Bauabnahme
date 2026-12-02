@@ -49,6 +49,28 @@ try{
   await expect(owner,'customer-copy-manual',200,post({id:release.id,delivered:true}));eq(record(release.id).customer_copy.manual_delivered_at,delivered);await expect(owner,'owner-file&id='+release.id+'&kind=customer-copy',409);await expect(customer,'complete',200,ready.form);eq(mail().messages.length,before);
  }
  const email=await createNormal('EMAIL',{...syntheticCheckout,copy_delivery:'email'}),ready=await completeNormal(email);eq(ready.offer.copy_consent.delivery,'email');await expect(customer,'complete',400,ready.form);ready.meta.copy_consent=true;ready.meta.copy_consent_version=ready.offer.copy_consent.version;ready.form.body.metadata=metadataJSON(ready.meta);await expect(customer,'complete',200,ready.form);eq(record(email.id).customer_copy.state,'submitted');eq(record(email.id).local_cleanup.state,'done');eq(mail().messages.filter(m=>m.to===syntheticCheckout.customer_email).length,1);
+
+ const selfRelease=await createNormal('Kundenkopie',{...syntheticCheckout,copy_delivery:'whatsapp',customer_email:''});
+ const signed=await completeNormal(selfRelease,{copy_consent:true,copy_consent_version:1});
+ const received=json(await expect(customer,'complete',200,signed.form));
+ eq(received.offer_copy,'full');
+ const statusHeaders={'X-Order-Status-Token':received.customer_status_token};
+ const mailRequest={...post({email:'kunde@example.test',confirmation:'kunde@example.test',mode:'full'}),headers:statusHeaders};
+ eq(sha((await expect(guest,'order-status-download&file=signed-offer',200,{headers:statusHeaders})).bytes),sha(signed.signed));
+ await expect(guest,'order-status-email',400,{...mailRequest,body:JSON.stringify({email:'kunde@example.test',confirmation:'anders@example.test',mode:'full'})});
+ eq(record(selfRelease.id).customer_copy.state,'manual_required');
+ const sent=json(await expect(guest,'order-status-email',200,mailRequest));
+ eq(sent.offer_copy,'signed');
+ eq(mail().messages.at(-1).attachments.length,3);
+ eq(mail().messages.at(-1).to,'kunde@example.test');
+ eq(record(selfRelease.id).customer_copy.state,'submitted');
+ eq(record(selfRelease.id).local_cleanup.state,'done');
+ eq(sha((await expect(guest,'order-status-download&file=signed-offer',200,{headers:statusHeaders})).bytes),sha(signed.signed));
+ const signedMail={...mailRequest,body:JSON.stringify({email:'kunde@example.test',confirmation:'kunde@example.test',mode:'signed'})};
+ await expect(guest,'order-status-email',429,signedMail);
+ await expect(owner,'order-status-close',200,post({id:selfRelease.id,confirmed:true}));
+ await expect(guest,'order-status-email',410,signedMail);
+ await expect(guest,'order-status-download&file=signed-offer',410,{headers:statusHeaders});
  // Historic email snapshots do not acquire a new consent requirement or changed content.
  const legacy=await createNormal('LEGACY',syntheticCheckout),l=await completeNormal(legacy);eq(l.offer.checkout,syntheticCheckout);eq(l.offer.copy_consent,null);await expect(customer,'complete',200,l.form);eq(record(legacy.id).completion.copy_consent,undefined);
  console.log(JSON.stringify({checks,result:'passed',coverage:['manual WhatsApp and paper without email','digital consent frozen per release and enforced server-side','paper requires no digital consent','manual handover never sends customer mail','verified archive closes customer link while sources remain for delivery','owner-only full packet export with unchanged PDF and legal documents','manual delivery requires explicit confirmation','source cleanup only after real handover confirmation','idempotent confirmations and retries','existing email releases unchanged']}));

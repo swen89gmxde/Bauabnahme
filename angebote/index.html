@@ -6,10 +6,11 @@
 <title>Angebot unterschreiben · Sichtwerk – Neubauer</title>
 <link rel="stylesheet" href="style.css?v=20261130-gueltigkeit-1">
 <script defer src="vendor/pdf-lib.min.js"></script><script defer src="vendor/signature_pad.umd.min.js"></script>
-<script type="module" src="app.mjs?v=20261130-dauerlink-1"></script>
+<script type="module" src="app.mjs?v=20261202-vertragskopie"></script>
+<link rel="stylesheet" href="kundenstatus.css?v=20261202-vertragskopie">
 </head>
-<body>
-<header class="brand"><a href="./" aria-label="Startseite"><span class="brandmark" aria-hidden="true">S</span><span>SICHTWERK <b>NEUBAUER</b><small>Ihr Angebot. Einfach unterschreiben.</small></span></a></header>
+<body class="kundenstatus angebotsportal">
+<header class="brand"><a href="./" aria-label="Startseite"><img class="status-mascot" src="sichtwerk-maskottchen.webp" width="106" height="220" alt=""><span>SICHTWERK <b>NEUBAUER</b><small>Ihr Angebot. Einfach unterschreiben.</small></span></a></header>
 <main>
 <div id="demo-banner" class="notice" hidden><b>Unverbindlich ausprobieren</b><br>Dies ist ein Musterangebot. Es wird kein Auftrag erteilt.</div>
 <div id="status" role="status" aria-live="polite" class="message" hidden></div>
@@ -19,15 +20,15 @@
 <div id="customer" hidden>
 <nav class="steps" aria-label="Fortschritt"><span id="step-one" aria-current="step"><b>1</b> Ansehen</span><span id="step-two"><b>2</b> Unterschreiben</span><span id="step-three"><b>3</b> Abschließen</span></nav>
 <section id="review" class="card">
-<p class="eyebrow">Sichtwerk – Neubauer</p><h1>Ihr Angebot unterschreiben</h1><p id="offer-title" class="offer-title"></p><p id="commission-label" class="small muted"></p><p>Bitte lesen Sie zuerst das Angebot mit allen Seiten.</p>
+<h1>Ihr Angebot unterschreiben</h1><p id="offer-title" class="offer-title"></p><p id="commission-label" class="small muted"></p><p>Bitte prüfen Sie das Angebot und die zugehörigen Unterlagen vor der Unterschrift.</p>
 <div class="document-toolbar"><button id="prev-page" class="secondary compact" aria-label="Vorherige Seite">← Zurück</button><span id="page-label" aria-live="polite"></span><button id="next-page" class="secondary compact" aria-label="Nächste Seite">Weiter →</button></div>
 <div class="pdf-view"><canvas id="offer-canvas" aria-label="Angebotsseite"></canvas></div>
 <a id="original-pdf" class="secondary wide" target="_blank" rel="noopener">Angebot groß öffnen ↗</a>
 <p id="acceptance-closed" class="notice" hidden>Die Angebotsgültigkeit ist abgelaufen. Ihre Unterlagen bleiben einsehbar. Bitte wenden Sie sich für eine neue Freigabe an Swen Neubauer.</p>
-<button id="to-sign" class="primary wide">Weiter zur Unterschrift →</button>
 <section id="documents"><h2>Ihre Unterlagen zum Herunterladen</h2><p class="hint">Diese Unterlagen gehören genau zu diesem Angebot. Bitte vor der Unterschrift lesen und für Ihre Ablage speichern.</p><div id="document-list" class="download-list"></div></section>
+<button id="to-sign" class="primary wide">Weiter zur Unterschrift →</button>
 <button id="back-preparation" class="quiet wide" hidden>← Vorbereitung und Anlagen bearbeiten</button>
-<p class="small muted">Sie können das Angebot vor dem Unterschreiben jederzeit erneut ansehen.</p>
+
 </section>
 <section id="sign" class="card" hidden>
 <p class="eyebrow">Schritt 2 von 3</p><h1>Bitte hier unterschreiben</h1><p id="sign-offer"></p>
@@ -49,6 +50,8 @@
 </section>
 <section id="complete" class="card" hidden>
 <div class="success-icon" aria-hidden="true">✓</div><p class="eyebrow">Schritt 3 von 3</p><h1 id="completion-title">Unterschrift prüfen</h1><p id="completion-text">Name, Datum und Unterschrift stehen jetzt in der PDF. Bitte prüfen Sie die Vorschau.</p>
+<div id="completed-offer-copy" hidden></div>
+<a id="completed-status-link" class="secondary compact status-shortcut" hidden>Meinen Auftragsstatus öffnen</a>
 <section id="order-next-steps" class="notice next-steps" aria-labelledby="next-steps-heading" tabindex="-1" hidden>
 <h2 id="next-steps-heading">So geht es weiter</h2>
 <p id="next-steps-demo" hidden>Beispiel für einen echten Auftrag.</p>
@@ -56,12 +59,12 @@
 <li id="next-steps-payment">
 <strong id="next-steps-payment-title">Vorauszahlungsrechnung</strong>
 <p id="next-steps-payment-legacy">Wenn eine Vorauszahlung vereinbart ist, senden wir Ihnen den Link zur Rechnung im Lexware-Kundencenter per Nachricht.</p>
-<p id="next-steps-status-customer" hidden>Sie erhalten Ihren persönlichen Statuslink per Nachricht. Dort finden Sie Ihre bereitgestellten Rechnungen, die voraussichtliche Lieferwoche und den vereinbarten Montagetermin. Bei einer neuen Rechnung oder Terminänderung informieren wir Sie per Nachricht. Bitte speichern Sie Ihre Rechnungen für Ihre Unterlagen, bevor der Statuslink nach Auftragsabschluss geschlossen wird.</p>
+<p id="next-steps-status-customer" hidden>Sie erhalten Ihren persönlichen Statuslink per Nachricht. Im Auftragsstatus können Sie Ihr unterschriebenes Angebot herunterladen oder an Ihre eigene E-Mail-Adresse senden lassen. Dafür ist die Angabe einer E-Mail-Adresse freiwillig. Der Statuslink bleibt in der Regel bis zum Projektabschluss und zum vollständigen Zahlungseingang der Schlussrechnung aktiv. Dort finden Sie Ihre bereitgestellten Rechnungen, die voraussichtliche Lieferwoche und den vereinbarten Montagetermin. Bei einer neuen Rechnung oder Terminänderung informieren wir Sie per Nachricht. Bitte speichern Sie Ihre Rechnungen für Ihre Unterlagen, bevor der Statuslink nach Auftragsabschluss geschlossen wird.</p>
 </li>
 <li id="next-steps-insurance" hidden>
 <strong>Abrechnung mit der Versicherung</strong>
 <p>Die Abrechnung erfolgt wie im Angebot vereinbart. Für diesen Auftrag ist keine Vorauszahlung vorgesehen.</p>
-<p id="next-steps-status-insurance" hidden>Sie erhalten Ihren persönlichen Statuslink für Ihre Liefer- und Montagermine per Nachricht. Sobald Termine feststehen oder sich ändern, informieren wir Sie. Die Rechnung zur Direktabrechnung erhält der Versicherer über einen eigenen Link.</p>
+<p id="next-steps-status-insurance" hidden>Über Ihren persönlichen Statuslink können Sie Ihr unterschriebenes Angebot herunterladen, es per E-Mail anfordern und Ihre Liefer- und Montagermine einsehen. Sobald Termine feststehen oder sich ändern, informieren wir Sie. Die Rechnung zur Direktabrechnung erhält der Versicherer über einen eigenen Link.</p>
 </li>
 <li>
 <strong>Bestellung beim Hersteller</strong>
@@ -113,8 +116,9 @@
 
 <section class="owner-details"><h2>Versicherungsfall</h2><label class="check"><input id="insurance-case" type="checkbox"><span>Direktabrechnung: zuerst Versichererzusage, danach Kundenannahme.</span></label><div id="insurance-options" hidden><p>Die bereits außerhalb des Angebots unterschriebene Abtretung unten als PDF-Anlage hinzufügen. Alle Angaben der Versicherung werden von ihr selbst im Portal ausgefüllt.</p><label for="assignment-attachment">Bereits unterschriebene Abtretung</label><select id="assignment-attachment"><option value="">Unterschriebene Abtretung auswählen</option></select><p class="hint">Kunde und Versicherung erhalten getrennte persönliche Links. Die Versicherung erteilt keinen Auftrag für den Kunden. Beide signierten PDFs, die Abtretung und alle Freigabeanlagen bleiben zusammen geschützt auf STRATO.</p><a class="secondary wide" href="versicherung.html?muster=1" target="_blank" rel="noopener">Versicherungsformular unverbindlich ausprobieren ↗</a></div></section>
 <section id="copy-preparation" class="owner-details"><h2>Vertragskopie übermitteln</h2>
-<label for="checkout-copy-delivery">Vertragskopie an den Kunden übermitteln</label><select id="checkout-copy-delivery" required><option value="email">E-Mail (automatisch)</option><option value="whatsapp" selected>WhatsApp (manuell)</option><option value="paper">Papier (manuell)</option></select>
+<label for="checkout-copy-delivery">Vorgesehener Übergabeweg</label><select id="checkout-copy-delivery" required><option value="email">E-Mail (automatisch)</option><option value="whatsapp" selected>WhatsApp (manuell)</option><option value="paper">Papier (manuell)</option></select>
 <div id="checkout-email-area"><label for="checkout-email">E-Mail des Kunden für die Vertragskopie</label><input id="checkout-email" type="email" maxlength="254" autocomplete="off" required></div>
+<p class="hint">Der Kunde kann sein unterschriebenes Angebot im aktiven Auftragsstatus herunterladen oder per E-Mail anfordern. Bei einer offenen WhatsApp-Übergabe kann er dort auch ein per E-Mail versendbares vollständiges Paket anfordern.</p>
 <p id="checkout-copy-hint" class="hint">Die vollständige Vertragskopie wird nach Annahme automatisch an diese Adresse gesendet. Gesamtpaket einschließlich Vertragsvorlagen: höchstens 10 MB.</p>
 </section>
 </div>
@@ -162,6 +166,7 @@
         <button type="button" data-order="copy-message" class="primary">Nachricht mit Link kopieren</button>
         <button type="button" data-order="copy-link" class="secondary">Statuslink kopieren</button>
       </div>
+      <p class="hint">Über den Kunden-Statuslink sind das unterschriebene Angebot, der freiwillige E-Mail-Versand und die freigegebenen Rechnungen erreichbar. Schließen Sie diesen Zugang in der Regel nach Projektabschluss und vollständigem Zahlungseingang der Schlussrechnung.</p>
       <form data-order="schedule" autocomplete="off">
         <h4>Zahlung und Termine</h4>
         <label data-order="advance" class="check"><input type="checkbox" name="advance_received"> Vorauszahlung eingegangen</label>

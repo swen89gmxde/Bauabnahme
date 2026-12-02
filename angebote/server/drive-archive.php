@@ -169,7 +169,7 @@ function retryCustomerArchive(string $token,array $input): array {
     if(!hash_equals($_SESSION['customer'][$id]['proof'],(string)($input['proof']??'')))abortPortal('Bitte den Angebotslink erneut öffnen.',403);
     if($r['state']==='completed')return archiveResult($r);
     activeRecord($r);if($r['state']!=='archive_pending')abortPortal('Es liegt noch keine abgeschlossene Unterschrift vor.',409);
-    if(($r['archive']['next_attempt']??0)<=time())$r=runOfferArchive(sendCustomerCopy($r));return archiveResult($r);
+    if(($r['archive']['next_attempt']??0)<=time())$r=runOfferArchive(sendCustomerCopy($r));return firstStatusResult($r);
 }
 function retryOwnerArchive(string $id): array {
     $r=recordById($id);lockPortal('scope:'.$r['scope']);lockPortal('record:'.$id);$r=recordById($id);

@@ -103,8 +103,8 @@ export function orderStatusMessage(status, audience, href) {
   }
 
   const notice = status.insurance
-    ? 'Über diesen persönlichen Link sehen Sie die Lieferwoche und Ihren Montagetermin, sobald diese feststehen.'
-    : 'Über diesen persönlichen Link sehen Sie den Stand Ihres Auftrags und können Ihre bereitgestellten Rechnungen herunterladen.';
+    ? 'Über diesen persönlichen Link sehen Sie Ihr unterschriebenes Angebot und die Liefer- und Montagetermine, sobald diese feststehen.'
+    : 'Über diesen persönlichen Link sehen Sie Ihre Termine und Rechnungen. Dort können Sie Ihr unterschriebenes Angebot herunterladen oder per E-Mail anfordern.';
   const ownInvoice = status.files.find(file => file.audience === 'customer');
   const details = scheduleEntries(status.schedule).map(([label, value]) => label + ' – ' + value);
   if (status.schedule.advance_received) details.unshift('Vorauszahlung eingegangen');
@@ -310,19 +310,21 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
   $('close').onclick = () => {
     if (busy) return;
     const confirmed = view.cleanup_pending || globalThis.confirm(
-      'Auftrag abschließen? Die Status- und Rechnungslinks werden gesperrt. Alle hier bereitgestellten Rechnungskopien werden gelöscht.'
+      'Projekt abgeschlossen und Schlussrechnung vollständig bezahlt? Beim Schließen enden auch der Angebotsdownload und der E-Mail-Service im Auftragsstatus. Die Status- und Rechnungslinks werden gesperrt. Alle hier bereitgestellten Rechnungskopien werden gelöscht.'
     );
     if (confirmed) run('order-status-close', { id: record.id, confirmed: true }, 'Auftrag abgeschlossen. Links gesperrt und Rechnungskopien entfernt.');
   };
   card.append(editor);
 }
 
-async function fetchOrderStatus(action, token, fileId) {
+async function fetchOrderStatus(action, token, fileId, payload) {
   const url = new URL('server/api.php', location.href);
   url.searchParams.set('action', action);
   if (fileId) url.searchParams.set('file', fileId);
   const response = await fetch(url, {
-    headers: { 'X-Order-Status-Token': token },
+    method: payload ? 'POST' : 'GET',
+    headers: { 'X-Order-Status-Token': token, ...(payload ? {'Content-Type':'application/json'} : {}) },
+    body: payload ? JSON.stringify(payload) : undefined,
     cache: 'no-store',
     credentials: 'omit',
   });
@@ -333,6 +335,88 @@ async function fetchOrderStatus(action, token, fileId) {
     throw error;
   }
   return response;
+}
+
+async function downloadOrderFile(token, id, filename) {
+  const response = await fetchOrderStatus('order-status-download', token, id);
+  const href = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = href;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 60000);
+}
+
+export function mountCustomerOfferCopy(host, token, initialMode, afterFullCopy) {
+  host.hidden = false;
+  const section = appendText(host, 'section', '', 'contract-copy');
+  appendText(section, 'h2', 'Ihr unterschriebenes Angebot');
+  const download = appendText(section, 'button', 'Angebot als PDF herunterladen', 'secondary compact');
+  download.type = 'button';
+  const feedback = appendText(section, 'p', '', 'hint copy-feedback');
+  feedback.setAttribute('role', 'status');
+  download.onclick = async () => {
+    download.disabled = true;
+    try { await downloadOrderFile(token, 'signed-offer', 'Unterschriebenes_Angebot.pdf'); }
+    catch (error) { feedback.textContent = error.message; }
+    finally { download.disabled = false; }
+  };
+  if (initialMode === 'download') {
+    appendText(section, 'p', 'Diese PDF ist für den E-Mail-Versand zu groß. Bitte nutzen Sie den Download.', 'hint');
+    return;
+  }
+  const details = appendText(section, 'details', '', 'copy-email');
+  appendText(details, 'summary', 'Kopie an meine E-Mail-Adresse senden');
+  const form = appendText(details, 'form', '');
+  const instruction = appendText(form, 'p', '', 'hint');
+  const makeAddress = label => {
+    const field = appendText(appendText(form, 'label', label), 'input', '');
+    field.type = 'email';
+    field.required = true;
+    field.maxLength = 254;
+    return field;
+  };
+  const address = makeAddress('Meine E-Mail-Adresse');
+  address.autocomplete = 'email';
+  const confirmation = makeAddress('E-Mail-Adresse bestätigen');
+  confirmation.autocomplete = 'off';
+  const send = appendText(form, 'button', '', 'primary compact');
+  send.type = 'submit';
+  let mode = initialMode;
+  function showMode() {
+    instruction.textContent = mode === 'full'
+      ? 'Auf Ihren Wunsch senden wir die vollständige Vertragskopie mit Anlagen an Ihre Adresse. Damit wählen Sie E-Mail für die bisher vorgesehene WhatsApp-Übergabe.'
+      : 'Sie erhalten die unterschriebene PDF als Anhang. Der vereinbarte Versand der vollständigen Vertragsunterlagen erfolgt gesondert.';
+    send.textContent = mode === 'full' ? 'Vertragsunterlagen per E-Mail anfordern' : 'PDF an mich senden';
+  }
+  showMode();
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (send.disabled) return;
+    if (address.value.trim() !== confirmation.value.trim()) {
+      feedback.textContent = 'Bitte prüfen Sie die beiden E-Mail-Adressen. Sie müssen übereinstimmen.';
+      confirmation.focus();
+      return;
+    }
+    send.disabled = true;
+    feedback.textContent = 'Versand wird angefragt …';
+    try {
+      const wasFull = mode === 'full';
+      const response = await fetchOrderStatus('order-status-email', token, null, {
+        email: address.value.trim(), confirmation: confirmation.value.trim(), mode,
+      });
+      const result = await response.json();
+      feedback.textContent = 'An den Maildienst übergeben. Bitte prüfen Sie Ihr Postfach und den Spamordner.';
+      form.reset();
+      details.open = false;
+      mode = result.offer_copy;
+      showMode();
+      if (wasFull) afterFullCopy?.();
+    } catch (error) { feedback.textContent = error.message; }
+    finally { send.disabled = false; }
+  };
 }
 
 function showOrderStatusPage() {
@@ -352,6 +436,7 @@ function showOrderStatusPage() {
   let closed = false;
   let refreshTimer;
 
+  let copyHost;
   function render(state, today) {
     content.replaceChildren();
     if (state.audience === 'insurer') {
@@ -375,6 +460,13 @@ function showOrderStatusPage() {
         }
         content.append(list);
       }
+    }
+    if (state.audience === 'customer' && state.offer_copy) {
+      if (!copyHost) {
+        copyHost = document.createElement('div');
+        mountCustomerOfferCopy(copyHost, token, state.offer_copy);
+      }
+      content.append(copyHost);
     }
     if (state.files.length) {
       appendText(content, 'h2', 'Rechnungen');
@@ -411,15 +503,7 @@ function showOrderStatusPage() {
           button.disabled = true;
           downloadFeedback.hidden = true;
           try {
-            const response = await fetchOrderStatus('order-status-download', token, file.id);
-            const href = URL.createObjectURL(await response.blob());
-            const link = document.createElement('a');
-            link.href = href;
-            link.download = file.name;
-            document.body.append(link);
-            link.click();
-            link.remove();
-            setTimeout(() => URL.revokeObjectURL(href), 60000);
+            await downloadOrderFile(token, file.id, file.name);
           } catch (error) {
             downloadFeedback.hidden = false;
             downloadFeedback.textContent = error.message;
