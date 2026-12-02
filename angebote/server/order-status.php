@@ -530,8 +530,7 @@ function emailOrderDocument(array $r, array $status, array $input): array {
     $body = 'Anbei erhalten Sie auf Ihren Wunsch Ihr unterschriebenes Angebot. Bitte speichern Sie die PDF für Ihre Unterlagen.';
     if ($mode === 'full') {
         $files = customerCopyFiles($r);
-        $body = checkoutSummaryText($r)."\nAnnahme eingegangen am ".$r['completion']['accepted_at']
-              .". Auf Ihren anschließenden Wunsch erhalten Sie die vollständige Vertragskopie per E-Mail. Bitte speichern Sie die Anlagen.";
+        $body = customerCopyMailBody($r);
     }
     $settings = completionNotificationSettings();
     $from = CUSTOMER_COPY_SENDER;

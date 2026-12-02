@@ -50,7 +50,11 @@ try{
  }
  const email=await createNormal('EMAIL',{...syntheticCheckout,copy_delivery:'email'}),ready=await completeNormal(email);eq(ready.offer.copy_consent.delivery,'email');await expect(customer,'complete',400,ready.form);ready.meta.copy_consent=true;ready.meta.copy_consent_version=ready.offer.copy_consent.version;ready.form.body.metadata=metadataJSON(ready.meta);await expect(customer,'complete',200,ready.form);eq(record(email.id).customer_copy.state,'submitted');eq(record(email.id).local_cleanup.state,'done');eq(mail().messages.filter(m=>m.to===syntheticCheckout.customer_email).length,1);
 
- const selfRelease=await createNormal('Kundenkopie',{...syntheticCheckout,copy_delivery:'whatsapp',customer_email:''});
+ const pdfCheckout={version:2,mode:'offer_pdf',contract_type:'work_consumer',source_sha256:sha(source),
+  source_pages:Array.from({length:4},(_,i)=>({number:i+1,text:'Synthetic offer position '+(i+1)})),
+  total_cents:syntheticCheckout.total_cents,delivery_terms:syntheticCheckout.delivery_terms,
+  delivery_policy_version:syntheticCheckout.delivery_policy_version,copy_delivery:'whatsapp',customer_email:''};
+ const selfRelease=await createNormal('Kundenkopie',pdfCheckout);
  const signed=await completeNormal(selfRelease,{copy_consent:true,copy_consent_version:1});
  const received=json(await expect(customer,'complete',200,signed.form));
  eq(received.offer_copy,'full');
@@ -63,6 +67,10 @@ try{
  eq(sent.offer_copy,'signed');
  eq(mail().messages.at(-1).attachments.length,3);
  eq(mail().messages.at(-1).to,'kunde@example.test');
+ eq(mail().messages.at(-1).body.includes('Synthetic offer position'),false);
+ eq(mail().messages.at(-1).body.includes('Originalangebot - Seite'),false);
+ eq(mail().messages.at(-1).body.includes('/angebote/widerruf.php'),true);
+ eq(mail().messages.at(-1).attachments[0].sha256,sha(signed.signed));
  eq(record(selfRelease.id).customer_copy.state,'submitted');
  eq(record(selfRelease.id).local_cleanup.state,'done');
  eq(sha((await expect(guest,'order-status-download&file=signed-offer',200,{headers:statusHeaders})).bytes),sha(signed.signed));
@@ -74,6 +82,24 @@ try{
 
  const overview=async id=>json(await expect(owner,'list',200)).records.find(r=>r.id===id);
  eq((await overview(selfRelease.id)).customer_mail_sent,true);
+ const direct=await createNormal('Automail-volle-Kopie',pdfCheckout);
+ const directAddress='direktkunde@example.test';
+ const directReady=await completeNormal(direct,{copy_consent:true,copy_consent_version:1,offer_copy_email:directAddress,offer_copy_email_confirmation:directAddress});
+ const directResult=json(await expect(customer,'complete',200,directReady.form));
+ eq(directResult.signing_email_result,'submitted');
+ const directMail=mail().messages.find(m=>m.to===directAddress);
+ eq(directMail.body.includes('Synthetic offer position'),false);
+ eq(directMail.attachments.length,3);
+ eq(directMail.attachments[0].sha256,sha(directReady.signed));
+ eq((await overview(direct.id)).customer_mail_sent,true);
+ const presetAddress='vorgegeben@example.test';
+ const preset=await createNormal('Automail-vorgegeben',{...pdfCheckout,copy_delivery:'email',customer_email:presetAddress});
+ const presetReady=await completeNormal(preset,{copy_consent:true,copy_consent_version:1});
+ await expect(customer,'complete',200,presetReady.form);
+ const presetMail=mail().messages.find(m=>m.to===presetAddress);
+ eq(presetMail.body,directMail.body);
+ eq(presetMail.attachments.length,3);
+ eq(presetMail.attachments[0].sha256,sha(presetReady.signed));
  const auto=await createNormal('Automail',{...syntheticCheckout,copy_delivery:'paper',customer_email:''});
  eq((await overview(auto.id)).customer_mail_sent,false);
  const address='papierkunde@example.test';

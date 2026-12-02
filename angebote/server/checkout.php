@@ -59,6 +59,19 @@ function pdfCheckoutSummaryText(array $r): string {
     if(isBusinessCheckout($c))$text.="\nGeschäftskundenauftrag: Der im Angebot genannte Unternehmer ist Auftraggeber. Es wird kein freiwilliges Verbraucherwiderrufsrecht eingeräumt. Die vertragliche Mindestwartezeit nach Ziffern 6 und 16 der AGB bleibt bestehen.\n";
     return $text.authoritySummaryText($r).insuranceSummaryText($r);
 }
+function customerCopyMailBody(array $r): string {
+    $body = "Vielen Dank für Ihre Angebotsannahme.\n\n"
+          ."Im Anhang erhalten Sie Ihr unterschriebenes Angebot und die zugehörigen Vertragsunterlagen. Bitte speichern Sie diese für Ihre Unterlagen.\n\n";
+    // Older, manually composed checkout snapshots can contain independent terms.
+    // Keep their confirmation intact. Current PDF-based snapshots already include the original offer.
+    if (($r['checkout']['version'] ?? null) !== 2) {
+        return checkoutSummaryText($r)."\nIhre Angebotsannahme ist am ".$r['completion']['accepted_at']." bei Sichtwerk eingegangen.\n\n".$body;
+    }
+    if (!isBusinessCheckout($r['checkout'])) {
+        $body .= "Vertrag widerrufen (sofern ein gesetzliches Widerrufsrecht besteht): ".withdrawalURL()."\n\n";
+    }
+    return $body."Sichtwerk – Neubauer";
+}
 function customerCopyFiles(array $r): array {
     $dir=recordPath($r['id']);$files=[['path'=>!empty($r['insurance'])&&($r['archive']['state']??'')==='verified'?ownerSignedPath($r):$dir.'/signed.pdf','name'=>'Unterschriebenes_Angebot.pdf','mime'=>'application/pdf','sha256'=>$r['completion']['sha256']]];
     foreach($r['attachments'] as $f)$files[]=['path'=>portalAssetPath($r,'asset-'.$f['id']),'name'=>$f['name'],'mime'=>$f['mime'],'sha256'=>$f['sha256']];
@@ -81,7 +94,7 @@ function sendCustomerCopy(array $r,bool $force=false,bool $acknowledgeUncertain=
     if(in_array($n['state']??'',['sending','uncertain'],true)&&!$acknowledgeUncertain){$r['customer_copy']['state']='uncertain';saveJson(recordPath($r['id']).'/record.json',$r);return $r;}
     if(!$force&&($n['next_attempt']??0)>time())return $r;
     try{$settings=completionNotificationSettings();$files=customerCopyFiles($r);$to=checkoutEmail($r['checkout']['customer_email']);$domain=substr(strrchr(CUSTOMER_COPY_SENDER, '@'), 1);
-        $message=['to'=>$to,'from'=>CUSTOMER_COPY_SENDER,'subject'=>(!empty($r['archive_test'])?'ARCHIVTEST - ':'').'Ihre Vertragsunterlagen - '.cleanText($r['commission'],100),'body'=>checkoutSummaryText($r)."\nIhre Angebotsannahme ist am ".$r['completion']['accepted_at']." bei Sichtwerk eingegangen. Die unterschriebene PDF und die zu dieser Freigabe gehörenden Unterlagen sind beigefügt. Bitte dauerhaft speichern. Eine Zahlung wird im Portal nicht eingezogen.\n",'message_id'=>'<sichtwerk.customer.'.$r['id'].'@'.$domain.'>'];
+        $message=['to'=>$to,'from'=>CUSTOMER_COPY_SENDER,'subject'=>(!empty($r['archive_test'])?'ARCHIVTEST - ':'').'Ihre Vertragsunterlagen - '.cleanText($r['commission'],100),'body'=>customerCopyMailBody($r),'message_id'=>'<sichtwerk.customer.'.$r['id'].'@'.$domain.'>'];
     }catch(Throwable){$r['customer_copy']['state']='pending';$r['customer_copy']['last_error']='customer_copy_source';$r['customer_copy']['next_attempt']=time()+60;saveJson(recordPath($r['id']).'/record.json',$r);return $r;}
     $r['customer_copy']['state']='sending';$r['customer_copy']['attempts']=($n['attempts']??0)+1;saveJson(recordPath($r['id']).'/record.json',$r);
     try{if(submitCustomerCopy($message,$settings,$files)){$r['customer_copy']['state']='submitted';$r['customer_copy']['submitted_at']=gmdate(DATE_ATOM);unset($r['customer_copy']['last_error'],$r['customer_copy']['next_attempt']);}else{$r['customer_copy']['state']='pending';$r['customer_copy']['last_error']='customer_copy_rejected';$r['customer_copy']['next_attempt']=time()+60;}}
