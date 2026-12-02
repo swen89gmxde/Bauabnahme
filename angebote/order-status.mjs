@@ -349,20 +349,25 @@ async function downloadOrderFile(token, id, filename) {
   setTimeout(() => URL.revokeObjectURL(href), 60000);
 }
 
-export function mountCustomerOfferCopy(host, token, initialMode, afterFullCopy) {
+export function mountCustomerOfferCopy(host, token, initialMode, afterFullCopy, attachments = []) {
   host.hidden = false;
   const section = appendText(host, 'section', '', 'contract-copy');
   appendText(section, 'h2', 'Ihr unterschriebenes Angebot');
-  const download = appendText(section, 'button', 'Angebot als PDF herunterladen', 'secondary compact');
-  download.type = 'button';
+  const buttons = appendText(section, 'div', '', 'contract-downloads');
   const feedback = appendText(section, 'p', '', 'hint copy-feedback');
   feedback.setAttribute('role', 'status');
-  download.onclick = async () => {
-    download.disabled = true;
-    try { await downloadOrderFile(token, 'signed-offer', 'Unterschriebenes_Angebot.pdf'); }
-    catch (error) { feedback.textContent = error.message; }
-    finally { download.disabled = false; }
-  };
+  const files = [{id:'signed-offer', name:'Unterschriebenes_Angebot.pdf', label:'PDF herunterladen'},
+    ...attachments.map(f => ({...f, label:f.role === 'abtretung' ? 'Abtretung herunterladen' : 'Versichererzusage herunterladen'}))];
+  for (const file of files) {
+    const button = appendText(buttons, 'button', file.label, 'secondary compact offer-download');
+    button.type = 'button';
+    button.onclick = async () => {
+      button.disabled = true;
+      try { await downloadOrderFile(token, file.id, file.name); }
+      catch (error) { feedback.textContent = error.message; }
+      finally { button.disabled = false; }
+    };
+  }
   if (initialMode === 'download') {
     appendText(section, 'p', 'Diese PDF ist für den E-Mail-Versand zu groß. Bitte nutzen Sie den Download.', 'hint');
     return;
@@ -464,7 +469,7 @@ function showOrderStatusPage() {
     if (state.audience === 'customer' && state.offer_copy) {
       if (!copyHost) {
         copyHost = document.createElement('div');
-        mountCustomerOfferCopy(copyHost, token, state.offer_copy);
+        mountCustomerOfferCopy(copyHost, token, state.offer_copy, undefined, state.signed_attachments);
       }
       content.append(copyHost);
     }

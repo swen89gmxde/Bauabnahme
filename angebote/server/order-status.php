@@ -187,6 +187,8 @@ function recordOverviewFields(array $record): array {
         'archive_test' => !empty($record['archive_test']),
         'minimum_wait_days' => $knownAgb ? 14 : null,
         'ordered_on' => $status['schedule']['ordered_on'] ?? '',
+        'customer_mail_sent' => empty($record['archive_test']) && (!empty($record['offer_email_sent_at'])
+            || ($record['customer_copy']['state'] ?? '') === 'submitted'),
         'order_status_closed' => !empty($status['closed_at']),
         'link_permanent' => permanentOfferLink($record),
         'acceptance_deadline' => offerAcceptanceDeadline($record),
@@ -448,6 +450,15 @@ function orderStatusAccess(string $token, bool $write = false): array {
     orderStatusInvalid();
 }
 
+// Signed insurance documents were part of the same customer's frozen offer.
+function orderSignedAttachments(array $record): array {
+    if (empty($record['insurance']) || empty($record['archive']['bundle'])) return [];
+    return array_values(array_filter($record['attachments'], static fn($f) =>
+        in_array($f['role'] ?? '', ['abtretung','versichererzusage'], true)
+        && preg_match('/^[a-f0-9]{32}$/D', $f['id'] ?? '') === 1
+        && isset($record['archive']['bundle']['asset-'.$f['id']])));
+}
+
 function publicOrderStatus(array $record, array $status, string $audience): array {
     $view = ['audience'=>$audience,'files'=>orderStatusFiles($status, $audience)];
     if ($audience === 'insurer') {
@@ -455,6 +466,7 @@ function publicOrderStatus(array $record, array $status, string $audience): arra
     } else {
         $view['schedule'] = $status['schedule'];
         $view['offer_copy'] = orderDocumentMode($record);
+        $view['signed_attachments'] = array_map(fn($f) => ['id'=>'signed-'.$f['id'],'name'=>$f['name'],'role'=>$f['role']], orderSignedAttachments($record));
     }
     return $view;
 }
@@ -462,6 +474,13 @@ function publicOrderStatus(array $record, array $status, string $audience): arra
 function orderStatusDownload(array $record, array $status, string $audience, string $requested): never {
     if ($requested === 'signed-offer' && $audience === 'customer') {
         downloadFile(ownerSignedPath($record), 'Unterschriebenes_Angebot.pdf', 'application/pdf');
+    }
+    if ($audience === 'customer' && str_starts_with($requested, 'signed-')) {
+        foreach (orderSignedAttachments($record) as $f) {
+            if ($requested !== 'signed-'.$f['id']) continue;
+            ownerSignedPath($record);
+            downloadFile(portalAssetPath($record, 'asset-'.$f['id']), $f['name'], 'application/pdf');
+        }
     }
     foreach ($status['files'] as $file) {
         if ($file['audience'] !== $audience || !hash_equals($file['id'], $requested)) continue;
@@ -515,7 +534,7 @@ function emailOrderDocument(array $r, array $status, array $input): array {
               .". Auf Ihren anschließenden Wunsch erhalten Sie die vollständige Vertragskopie per E-Mail. Bitte speichern Sie die Anlagen.";
     }
     $settings = completionNotificationSettings();
-    $from = $settings['from'];
+    $from = CUSTOMER_COPY_SENDER;
     $message = ['from'=>$from, 'to'=>$to, 'body'=>$body,
         'subject'=>$mode === 'full' ? 'Ihre Vertragsunterlagen von Sichtwerk' : 'Ihr unterschriebenes Angebot von Sichtwerk',
         'message_id'=>'<sichtwerk.kopie.'.bin2hex(random_bytes(16)).'@'.substr(strrchr($from, '@'), 1).'>'];
@@ -524,12 +543,39 @@ function emailOrderDocument(array $r, array $status, array $input): array {
     saveOrderStatus($r['id'], $status);
     if (!submitCustomerCopy($message, $settings, $files))
         abortPortal('Der Maildienst hat die Nachricht nicht angenommen. Bitte nutzen Sie den PDF-Download.', 503);
+    $r['offer_email_sent_at'] = gmdate(DATE_ATOM);
     if ($mode === 'full') {
         $r['customer_copy']['state'] = 'submitted';
         $r['customer_copy']['submitted_at'] = gmdate(DATE_ATOM);
         $r['customer_copy']['customer_requested_email'] = $to;
-        saveJson(recordPath($r['id']).'/record.json', $r);
-        purgeTemporaryDocuments($r);
     }
+    saveJson(recordPath($r['id']).'/record.json', $r);
+    if ($mode === 'full') purgeTemporaryDocuments($r);
     return ['ok'=>true, 'offer_copy'=>orderDocumentMode($r)];
+}
+
+
+// Called under the archive's record lock after the original PDF was verified.
+// The requested recipient is temporary. Consume once before contacting the mailer.
+function sendOfferCopyRequestedAtSigning(array $record): array {
+    $email = $record['offer_email_request'] ?? null;
+    if ($email === null || !orderStatusCurrent($record)) return $record;
+    unset($record['offer_email_request']);
+    $record['signing_email_result'] = 'unconfirmed';
+    saveJson(recordPath($record['id']).'/record.json', $record);
+    try {
+        $status = initializeOrderStatus($record);
+        if (!$status || !empty($status['closed_at'])) return $record;
+        emailOrderDocument($record, $status, [
+            'email'=>$email, 'confirmation'=>$email, 'mode'=>orderDocumentMode($record),
+        ]);
+        $record = recordById($record['id']);
+        $record['signing_email_result'] = 'submitted';
+        saveJson(recordPath($record['id']).'/record.json', $record);
+    } catch (Throwable) {
+        // Archival and the independent download succeed even on mail failure.
+        $record = recordById($record['id']);
+        error_log('Sichtwerk: Versand der angeforderten Angebotskopie nicht bestätigt.');
+    }
+    return $record;
 }

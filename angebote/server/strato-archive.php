@@ -56,5 +56,6 @@ function runStratoArchive(array $r): array {
     }
     saveJson(recordPath($r['id']).'/record.json',$r);
     orderStatusAfterArchive($r);
+    if ($r['state'] === 'completed') $r = sendOfferCopyRequestedAtSigning($r);
     return notifyCompletedOffer(purgeTemporaryDocuments($r));
 }

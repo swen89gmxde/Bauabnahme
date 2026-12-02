@@ -211,6 +211,14 @@ function completeOffer(string $token,array $meta,array $file): array {
  $name=cleanText($meta['name']??'',200);$date=(string)($meta['date']??'');$dt=DateTimeImmutable::createFromFormat('!Y-m-d',$date);if(strlen($name)<3||!$dt||$dt->format('Y-m-d')!==$date)abortPortal('Bitte Namen und gültiges Datum angeben.');
  $expected=array_column($r['attachments'],'sha256','id');$supplied=$meta['documents']??null;if(is_array($supplied)){ksort($supplied);ksort($expected);}if(!is_array($supplied)||$supplied!==$expected)abortPortal('Der Unterlagenstand stimmt nicht mehr. Bitte das Angebot erneut öffnen.',409);
  $consent=$r['consent']??legalConsentDefinition(($r['archive_test']??false)===true);requireLegalConsent($meta,$consent['version']);$legalFiles=array_values(array_filter(publicFiles($r['attachments']),fn($f)=>in_array($f['role'],['agb','widerruf'],true)));$legalRoles=array_column($legalFiles,'role');sort($legalRoles);$requiredRoles=isBusinessCheckout($r['checkout']??null)?['agb']:['agb','widerruf'];sort($requiredRoles);if($legalRoles!==$requiredRoles)abortPortal('Die Vertragsunterlagen sind nicht vollständig. Bitte Swen Neubauer kontaktieren.',409);
+ $requestedEmail=$meta['offer_copy_email']??'';
+ if($requestedEmail!==''){
+  if(archiveProvider($r)!=='strato'||!empty($r['archive_test']))abortPortal('Dieser Vorgang unterstützt keine zusätzliche Kopie per E-Mail.');
+  $requestedEmail=checkoutEmail($requestedEmail);
+  if($requestedEmail!==($meta['offer_copy_email_confirmation']??null))abortPortal('Bitte prüfen Sie die beiden E-Mail-Adressen.');
+  // A prearranged full delivery to this address already has its own retry queue.
+  if(customerCopyMethod($r)!=='email'||$requestedEmail!==($r['checkout']['customer_email']??null))$r['offer_email_request']=$requestedEmail;
+ }
  if(archiveProvider($r)==='drive')$drive=driveSettings();$tmp=recordPath($id).'/signed-staging.pdf';
  if(!copy($f['tmp'],$tmp)||!hash_equals($f['sha256'],hash_file('sha256',$tmp))||!rename($tmp,recordPath($id).'/signed.pdf'))abortPortal('Die unterschriebene PDF konnte nicht gespeichert werden. Bitte erneut versuchen.',503);
  $acceptedAt=gmdate(DATE_ATOM);$consent+=['accepted_at'=>$acceptedAt,'documents'=>$legalFiles];$r['state']='archive_pending';$r['completion']=['name'=>$name,'date'=>$date,'accepted_at'=>$acceptedAt,'source_sha256'=>$r['sha256'],'sha256'=>$f['sha256'],'request_hash'=>hash('sha256',$key),'documents'=>$expected,'legal_consent'=>$consent];

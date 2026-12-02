@@ -128,6 +128,10 @@ export function makeRecordRow(document,record,card){
  identity.className='record-identity';customer.textContent=record.customer_name;commission.className='record-commission';commission.textContent=record.commission+' · Freigabe '+record.revision;identity.append(customer,commission);
  status.className='record-status';status.textContent=recordStateLabel(record);wait.className='record-wait';wait.dataset.waitRecord=record.id;wait.hidden=true;
  badges.className='record-deadlines';link.className='record-link-days';link.dataset.linkRecord=record.id;link.hidden=true;badges.append(wait,link);
+ if(record.customer_mail_sent){
+  const mail=document.createElement('span');mail.className='record-mail-sent';
+  mail.textContent='Per Mail gesendet';badges.append(mail);
+ }
  summary.append(identity,status,badges);row.append(summary,card);
  if(recordWait(record)){
   const section=document.createElement('section');section.className='record-wait-panel';const title=document.createElement('strong'),detail=document.createElement('p'),note=document.createElement('p');title.textContent='Bestellwartezeit gemäß AGB';detail.dataset.waitDetail=record.id;note.className='hint';note.textContent='Vor der Bestellung zusätzlich prüfen: erforderliche Vorauszahlung eingegangen, technische Klärung, gegebenenfalls ordnungsgemäß begonnene gesetzliche Widerrufsfrist abgelaufen, kein rechtzeitig erklärter Widerruf und keine abweichende Vereinbarung.';section.append(title,detail,note);card.prepend(section);

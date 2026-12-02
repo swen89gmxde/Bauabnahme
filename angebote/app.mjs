@@ -1,7 +1,7 @@
 import {saveOfferWithRecovery} from './upload-recovery.mjs?v=20261126-links-2';
-import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261130-dauerlink-1';
+import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261202-versandstatus';
 import {mountRecordActions,workflowURL,customerTokenFromFragment} from './records.mjs?v=20261126-links-2';
-import {mountOrderStatusEditor, mountCustomerOfferCopy, orderStatusURL} from './order-status.mjs?v=20261202-vertragskopie';
+import {mountOrderStatusEditor, mountCustomerOfferCopy, orderStatusURL} from './order-status.mjs?v=20261202-versandstatus';
 import {renderInsuranceSummary} from './insurance.mjs?v=20261110-eigenanteil-1';
 import {checkoutFromPDF} from './offer-checkout.mjs?v=20261109-versicherung-1';
 import {authorityDefinition,mountAuthority,authorityFromForm,authorityPayload,renderAuthoritySummary,authorityPage} from './authority.mjs?v=20261109-versicherung-1';
@@ -42,6 +42,7 @@ async function renderOffer(){const id=++renderSerial;$('prev-page').disabled=pag
 async function loadCustomer(data,metadata,localFiles=new Map()){
  const test=await PDFLib.PDFDocument.load(data,{updateMetadata:false});rejectExistingSignatures(test,PDFLib);validateLayout(metadata.layout,test.getPages());
  if(metadata.checkout?.version===2&&metadata.checkout.source_sha256!==await hash(data))throw Error('Die Angebotsangaben gehören nicht zu dieser PDF. Bitte einen neuen Link anfordern.');bytes=data;offer=metadata;$('signed-canvas').hidden=false;renderCheckout($('checkout-summary'),offer);renderInsuranceSummary($('checkout-summary'),offer.insurance);customerAttachmentFiles=localFiles;offer.sha256 ||= await hash(data);offer.attachments ||= [];completionLocked=false;signatureSubmitted=false;archivePolls=0;if(archiveTimer)clearTimeout(archiveTimer);completionRequest="";signingData=null;pdf=await openPDF(bytes);pageNumber=1;visited.clear();
+ $('signing-copy-address').value='';$('signing-copy-confirm').value='';$('signing-copy-check').hidden=true;
  const signatureCosts=$('signature-insurance-summary');if(signatureCosts){signatureCosts.replaceChildren();signatureCosts.hidden=!offer.insurance?.data;renderInsuranceSummary(signatureCosts,offer.insurance);}
  const nextSteps=$('order-next-steps');if(nextSteps)nextSteps.hidden=true;
  if(originalURL)URL.revokeObjectURL(originalURL);originalURL=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));$('original-pdf').href=originalURL;
@@ -66,6 +67,10 @@ async function createSigned(e){e.preventDefault();if(completionLocked||signature
  }catch(error){showStage('sign');message(error.message||'Die PDF konnte nicht erstellt werden. Bitte noch einmal versuchen.');}finally{button.disabled=false;button.textContent='Unterschrift ins Angebot einsetzen →';}}
 function configureReturn(){
  if(offer.demo||offer.test)$('finalize-offer').textContent='Musterabschluss testen';else if(offer.checkout&&!offer.archive_test)$('finalize-offer').textContent=ORDER_BUTTON;
+ $('signing-copy-choice').hidden=offer.archive_provider!=='strato'||Boolean(offer.archive_test||offer.demo||offer.test);
+ $('signing-copy-scope').textContent=offer.checkout?.copy_delivery==='whatsapp'
+  ? 'Wenn das vollständige Paket per E-Mail versendbar ist, wählen Sie damit E-Mail für die bisher vorgesehene WhatsApp-Übergabe. Andernfalls erhalten Sie die Angebots-PDF, soweit ihre Größe den Versand erlaubt.'
+  : 'Sie erhalten die unterschriebene Angebots-PDF. Die vereinbarte Übergabe der vollständigen Vertragsunterlagen gilt weiterhin.';
  $('optional-sharing').open=false;
  const supported=canShareFile(navigator,signedFile);
  $('email-options').hidden=true;$('show-email-options').hidden=!supported;
@@ -268,6 +273,7 @@ function renderDocuments(){
 }
 
 function showArchivePending(result){
+ $('signing-copy-choice').hidden=true;
  signatureSubmitted=true;$('checkout-summary').hidden=true;$('correct').hidden=true;$('completion-title').textContent='Unterschrift ist gespeichert';
  $('completion-text').textContent='Ihre Unterschrift ist bei Sichtwerk eingegangen. Die zusätzliche Sicherung läuft noch. Bitte nicht erneut unterschreiben.';
  $('finalize-area').hidden=false;$('return-area').hidden=true;$('finalize-hint').textContent='Der Angebotslink wird erst nach bestätigter Sicherung geschlossen. Sie können die Übertragung hier erneut prüfen.';
@@ -276,6 +282,7 @@ function showArchivePending(result){
  if(archivePolls++<20)archiveTimer=setTimeout(()=>finalizeOffer(),Math.max(2,Math.min(900,result.retry_after||5))*1000);
 }
 function showArchived(){
+ $('signing-copy-choice').hidden=true;
  completionLocked=true;signatureSubmitted=true;$('checkout-summary').hidden=true;if(archiveTimer)clearTimeout(archiveTimer);
  $('finalize-area').hidden=true;$('return-area').hidden=!signedFile;$('correct').hidden=true;
  $('completion-title').textContent=offer.archive_test?'Archivtest abgeschlossen':offer.demo?'Muster abgeschlossen':'Unterschrift abgeschlossen';
@@ -304,17 +311,34 @@ function showArchived(){
   window.scrollTo({top:0,behavior:'instant'});
  }
 }
+$('signing-copy-address').oninput=()=>{
+ const empty=!$('signing-copy-address').value.trim();
+ $('signing-copy-check').hidden=empty;
+ if(empty)$('signing-copy-confirm').value='';
+};
 async function finalizeOffer(){
  if(completionLocked||(!signedFile&&!signatureSubmitted))return;
  if(!signatureSubmitted&&(!$('legal-confirm').checked||signingData?.legal_consent!==true||signingData.consent_version!==offer.consent.version)){showStage('sign');message('Bitte das Pflichtfeld zu den Vertragsunterlagen aktiv anhaken.');return;}
+ const address=$('signing-copy-address'),confirmation=$('signing-copy-confirm');
+ const email=!signatureSubmitted&&!$('signing-copy-choice').hidden?address.value.trim():'';
+ if(email&&(!address.reportValidity()||email!==confirmation.value.trim())){
+  message('Bitte die E-Mail-Adresse prüfen und bestätigen oder für den reinen Download leer lassen.');
+  $('signing-copy-check').hidden=false;confirmation.focus();return;
+ }
  const b=$('finalize-offer');if(b.disabled)return;if(offer.checkout&&signingData){signingData.order_consent=true;signingData.checkout_hash=offer.checkout_hash;}b.disabled=true;b.textContent='Unterschrift wird gesichert …';
  try{
   let result={ok:true};
   if(!offer.demo){
    if(signatureSubmitted)result=await api('archive-progress',{method:'POST',token:currentToken,body:{proof:offer.proof}});
-   else{const body=new FormData();body.append('pdf',signedFile);body.append('metadata',JSON.stringify({...signingData,source_sha256:offer.sha256,proof:offer.proof,request_id:completionRequest,documents:Object.fromEntries(offer.attachments.map(f=>[f.id,f.sha256]))}));result=await api('complete',{method:'POST',token:currentToken,body});}
+   else{const body=new FormData();body.append('pdf',signedFile);body.append('metadata',JSON.stringify({...signingData,...(email?{offer_copy_email:email,offer_copy_email_confirmation:confirmation.value.trim()}:{}),source_sha256:offer.sha256,proof:offer.proof,request_id:completionRequest,documents:Object.fromEntries(offer.attachments.map(f=>[f.id,f.sha256]))}));result=await api('complete',{method:'POST',token:currentToken,body});}
   }
   if(result.ok){offer.customer_copy_state=result.customer_copy_state;showArchived();
+   if(result.signing_email_result==='submitted'){
+    if(result.customer_copy_state==='submitted')$('completion-text').textContent='Ihr Angebot ist unterschrieben und archiviert. Ihre Kopie wurde an den Maildienst übergeben.';
+    else $('completion-text').textContent+=' Ihre zusätzlich angeforderte PDF wurde an den Maildienst übergeben.';
+   }else if(result.signing_email_result==='unconfirmed'){
+    $('completion-text').textContent+=' Der zusätzliche E-Mail-Versand wurde nicht bestätigt. Bitte nutzen Sie Ihren Auftragsstatus zum Herunterladen oder erneuten Anfordern.';
+   }
    if(result.customer_status_token){
     const area=$('completed-offer-copy');
     $('return-area').classList.add('has-status-copy');

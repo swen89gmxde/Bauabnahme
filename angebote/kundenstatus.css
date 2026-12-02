@@ -125,3 +125,8 @@
 .angebotsportal .next-steps li + li { border-top: 1px solid #d2ded9; padding-top: 12px; }
 
 .has-status-copy > :is(h2, #return-storage, #download-pdf) { display: none; }
+
+.contract-copy .offer-download { min-height: 44px; padding: 8px 14px; font-size: 15px; }
+.record-mail-sent { display: inline-block; border-radius: 6px; padding: 3px 8px; color: #145740; background: #e4f3ea; font-size: 13px; font-weight: 700; }
+#signing-copy-choice label { font-size: 16px; }
+.contract-downloads { display: flex; flex-wrap: wrap; gap: 8px; }

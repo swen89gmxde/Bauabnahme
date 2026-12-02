@@ -6,8 +6,8 @@
 <title>Angebot unterschreiben · Sichtwerk – Neubauer</title>
 <link rel="stylesheet" href="style.css?v=20261130-gueltigkeit-1">
 <script defer src="vendor/pdf-lib.min.js"></script><script defer src="vendor/signature_pad.umd.min.js"></script>
-<script type="module" src="app.mjs?v=20261202-vertragskopie"></script>
-<link rel="stylesheet" href="kundenstatus.css?v=20261202-vertragskopie">
+<script type="module" src="app.mjs?v=20261202-versandstatus"></script>
+<link rel="stylesheet" href="kundenstatus.css?v=20261202-versandstatus">
 </head>
 <body class="kundenstatus angebotsportal">
 <header class="brand"><a href="./" aria-label="Startseite"><img class="status-mascot" src="sichtwerk-maskottchen.webp" width="106" height="220" alt=""><span>SICHTWERK <b>NEUBAUER</b><small>Ihr Angebot. Einfach unterschreiben.</small></span></a></header>
@@ -78,6 +78,12 @@
 </section>
 <div class="pdf-view"><canvas id="signed-canvas" aria-label="Vorschau der unterschriebenen Seite"></canvas></div>
 <a id="preview-pdf" class="secondary wide" target="_blank" rel="noopener" hidden>Vollständige PDF mit Erklärung prüfen ↗</a>
+<section id="signing-copy-choice" class="contract-copy" hidden>
+<h2>Ihre Kopie</h2>
+<p class="hint">Ihr unterschriebenes Angebot steht nach dem Abschluss im persönlichen Auftragsstatus zum Download bereit. Wenn Sie zusätzlich eine E-Mail wünschen, tragen Sie hier Ihre Adresse ein. Mit Ihrer Annahme veranlassen Sie den Versand durch info@sichtwerk-neubauer.de.</p>
+<label for="signing-copy-address">Meine E-Mail-Adresse (freiwillig)</label><input id="signing-copy-address" type="email" autocomplete="off" maxlength="254">
+<div id="signing-copy-check" hidden><label for="signing-copy-confirm">E-Mail-Adresse bestätigen</label><input id="signing-copy-confirm" type="email" autocomplete="off" maxlength="254"><p id="signing-copy-scope" class="hint"></p></div>
+</section>
 <section id="checkout-summary" class="checkout-summary" hidden></section>
 <section id="authority-summary" class="checkout-summary" hidden></section>
 <div id="finalize-area"><p id="finalize-hint" class="hint">Mit „Unterschrift abschließen“ wird Ihre PDF gespeichert. Erst nach bestätigter Archivierung wird dieser Angebotslink gesperrt. Ein zusätzliches Zurücksenden ist nicht erforderlich.</p><button id="finalize-offer" class="primary wide">Unterschrift abschließen →</button></div>

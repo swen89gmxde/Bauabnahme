@@ -162,7 +162,7 @@ function purgeTemporaryDocuments(array $r): array {
     saveJson(recordPath($r['id']).'/record.json',$r);return $r;
 }
 function archiveResult(array $r): array {
-    return ['ok'=>$r['state']==='completed','archive_pending'=>$r['state']==='archive_pending','completed_at'=>$r['completion']['completed_at']??null,'customer_copy_state'=>$r['customer_copy']['state']??null,'saved_locally'=>signedSavedLocally($r),'retry_after'=>max(2,min(900,($r['archive']['next_attempt']??0)-time()))];
+    return ['signing_email_result'=>$r['signing_email_result']??null,'ok'=>$r['state']==='completed','archive_pending'=>$r['state']==='archive_pending','completed_at'=>$r['completion']['completed_at']??null,'customer_copy_state'=>$r['customer_copy']['state']??null,'saved_locally'=>signedSavedLocally($r),'retry_after'=>max(2,min(900,($r['archive']['next_attempt']??0)-time()))];
 }
 function retryCustomerArchive(string $token,array $input): array {
     [$id,$r]=lockRecordByToken($token);requireCustomer($id,$r);
@@ -181,9 +181,9 @@ function retryOwnerArchive(string $id): array {
 function runArchiveQueue(): array {
     global $dataDir;$done=0;$pending=0;$notified=0;$notificationPending=0;$processed=0;
     foreach(glob($dataDir.'/records/*/record.json')?:[] as $path){
-        $r=readJson($path);$archiveDue=($r['state']??'')==='archive_pending'&&($r['archive']['next_attempt']??0)<=time();$noticeDue=($r['state']??'')==='completed'&&($r['notification']['state']??'')==='pending'&&($r['notification']['next_attempt']??0)<=time();$customerCopyDue=in_array($r['state']??'',['archive_pending','completed'],true)&&($r['customer_copy']['state']??'')==='pending'&&($r['customer_copy']['next_attempt']??0)<=time();$cleanupDue=(archiveMode($r)==='signed_pdf_only'||!empty($r['insurance']))&&($r['state']??'')==='completed'&&($r['local_cleanup']['state']??'')==='pending'&&($r['local_cleanup']['next_attempt']??0)<=time();if(!$archiveDue&&!$noticeDue&&!$cleanupDue&&!$customerCopyDue)continue;
+        $r=readJson($path);$archiveDue=($r['state']??'')==='archive_pending'&&($r['archive']['next_attempt']??0)<=time();$noticeDue=($r['state']??'')==='completed'&&($r['notification']['state']??'')==='pending'&&($r['notification']['next_attempt']??0)<=time();$customerCopyDue=in_array($r['state']??'',['archive_pending','completed'],true)&&($r['customer_copy']['state']??'')==='pending'&&($r['customer_copy']['next_attempt']??0)<=time();$cleanupDue=(archiveMode($r)==='signed_pdf_only'||!empty($r['insurance']))&&($r['state']??'')==='completed'&&($r['local_cleanup']['state']??'')==='pending'&&($r['local_cleanup']['next_attempt']??0)<=time();$requestedCopyDue=($r['state']??'')==='completed'&&!empty($r['offer_email_request'])&&orderStatusCurrent($r);if(!$archiveDue&&!$noticeDue&&!$cleanupDue&&!$customerCopyDue&&!$requestedCopyDue)continue;
         $scope=lockPortal('scope:'.$r['scope']);$record=lockPortal('record:'.$r['id']);
-        try{$r=sendCustomerCopy(recordById($r['id']));if($r['state']==='archive_pending'){$r=runOfferArchive($r);if($r['state']==='completed')$done++;else $pending++;}elseif($r['state']==='completed'){$r=notifyCompletedOffer(purgeTemporaryDocuments($r));if(($r['notification']['state']??'')==='submitted')$notified++;else $notificationPending++;}$processed++;}
+        try{$r=sendCustomerCopy(recordById($r['id']));if($r['state']==='archive_pending'){$r=runOfferArchive($r);if($r['state']==='completed')$done++;else $pending++;}elseif($r['state']==='completed'){$r=sendOfferCopyRequestedAtSigning($r);$r=notifyCompletedOffer(purgeTemporaryDocuments($r));if(($r['notification']['state']??'')==='submitted')$notified++;else $notificationPending++;}$processed++;}
         finally{releasePortal($record);releasePortal($scope);}
         if($processed>=5)break;
     }

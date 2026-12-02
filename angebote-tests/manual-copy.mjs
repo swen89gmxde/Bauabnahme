@@ -71,6 +71,31 @@ try{
  await expect(owner,'order-status-close',200,post({id:selfRelease.id,confirmed:true}));
  await expect(guest,'order-status-email',410,signedMail);
  await expect(guest,'order-status-download&file=signed-offer',410,{headers:statusHeaders});
+
+ const overview=async id=>json(await expect(owner,'list',200)).records.find(r=>r.id===id);
+ eq((await overview(selfRelease.id)).customer_mail_sent,true);
+ const auto=await createNormal('Automail',{...syntheticCheckout,copy_delivery:'paper',customer_email:''});
+ eq((await overview(auto.id)).customer_mail_sent,false);
+ const address='papierkunde@example.test';
+ const final=await completeNormal(auto,{offer_copy_email:address,offer_copy_email_confirmation:address});
+ const autoResult=json(await expect(customer,'complete',200,final.form));
+ eq(autoResult.signing_email_result,'submitted');
+ eq((await overview(auto.id)).customer_mail_sent,true);
+ eq(record(auto.id).customer_copy.state,'manual_required');
+ const copies=()=>mail().messages.filter(m=>m.to===address);
+ eq(copies().length,1);eq(copies()[0].from,'info@sichtwerk-neubauer.de');eq(copies()[0].attachments.length,1);
+ await expect(customer,'complete',200,final.form);await runWorker();eq(copies().length,1);
+ const autoHeaders={'X-Order-Status-Token':autoResult.customer_status_token};
+ eq(sha((await expect(guest,'order-status-download&file=signed-offer',200,{headers:autoHeaders})).bytes),sha(final.signed));
+ await expect(customer,'access',410,{token:auto.token});
+
+ const rejected=await createNormal('KeineMailbestaetigung',{...syntheticCheckout,copy_delivery:'paper',customer_email:''});
+ const request=await completeNormal(rejected,{offer_copy_email:address,offer_copy_email_confirmation:address});
+ fs.writeFileSync(mailPath,JSON.stringify({...mail(),mode:'reject'}));
+ const result=json(await expect(customer,'complete',200,request.form));
+ eq(result.signing_email_result,'unconfirmed');eq((await overview(rejected.id)).customer_mail_sent,false);
+ eq(sha((await expect(guest,'order-status-download&file=signed-offer',200,{headers:{'X-Order-Status-Token':result.customer_status_token}})).bytes),sha(request.signed));
+ fs.writeFileSync(mailPath,JSON.stringify({...mail(),mode:'accept'}));
  // Historic email snapshots do not acquire a new consent requirement or changed content.
  const legacy=await createNormal('LEGACY',syntheticCheckout),l=await completeNormal(legacy);eq(l.offer.checkout,syntheticCheckout);eq(l.offer.copy_consent,null);await expect(customer,'complete',200,l.form);eq(record(legacy.id).completion.copy_consent,undefined);
  console.log(JSON.stringify({checks,result:'passed',coverage:['manual WhatsApp and paper without email','digital consent frozen per release and enforced server-side','paper requires no digital consent','manual handover never sends customer mail','verified archive closes customer link while sources remain for delivery','owner-only full packet export with unchanged PDF and legal documents','manual delivery requires explicit confirmation','source cleanup only after real handover confirmation','idempotent confirmations and retries','existing email releases unchanged']}));

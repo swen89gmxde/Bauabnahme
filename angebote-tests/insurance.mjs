@@ -56,6 +56,15 @@ try{
  const archived=dir(release.id)+'/archive';eq(fs.readFileSync(archived+'/signed.pdf'),signedBytes);eq(fs.readFileSync(archived+'/original.pdf'),source);for(const f of r.attachments)eq(sha(fs.readFileSync(archived+'/asset-'+f.id)),f.sha256);
  for(const action of ['access','offer','document','attachment&id='+customerOffer.attachments[0].id])await expect(customer,action,410,{token:customerLink.token});await expect(owner,'insurance-customer-link',409,post({id:release.id}));
  await expect(owner,'owner-file&id='+release.id+'&kind=customer-copy',200);await expect(owner,'customer-copy-manual',200,post({id:release.id,delivered:true}));r=record(release.id);eq(r.local_cleanup.state,'done');eq(fs.existsSync(dir(release.id)+'/original.pdf'),false);eq(fs.readFileSync(archived+'/asset-'+savedPromise.pdf.id),signedPromise);const assignmentAsset=r.attachments.find(f=>f.role==='abtretung');eq(fs.readFileSync(archived+'/asset-'+assignmentAsset.id),assignment);
+
+ const statusAccess=json(await expect(owner,'order-status-owner',200,post({id:release.id})));
+ const statusHeaders={'X-Order-Status-Token':statusAccess.tokens.customer};
+ const signedFiles=json(await expect(guest,'order-status-view',200,{headers:statusHeaders})).signed_attachments;
+ eq(signedFiles.map(f=>f.role).sort(),['abtretung','versichererzusage']);
+ for(const f of signedFiles){
+  const res=await expect(guest,'order-status-download&file='+f.id,200,{headers:statusHeaders});
+  eq(sha(res.bytes),sha(f.role==='abtretung'?assignment:signedPromise));
+ }
  eq(Buffer.from((await expect(owner,'owner-file&id='+release.id+'&kind=signed',200)).bytes),signedBytes);await expect(owner,'owner-file&id='+release.id+'&kind=archive',200);eq(Buffer.from((await expect(owner,'owner-file&id='+release.id+'&kind=insurance',200)).bytes),signedPromise);
  const assignmentPath=archived+'/asset-'+assignmentAsset.id;fs.writeFileSync(assignmentPath,'DAMAGED');await expect(owner,'owner-file&id='+release.id+'&kind=signed',503);await expect(owner,'owner-file&id='+release.id+'&kind=archive',503);fs.writeFileSync(assignmentPath,assignment);
  const beforeHash=sha(fs.readFileSync(archived+'/signed.pdf'));await expect(guest,'record-trash',401,post({id:release.id,confirmed:true}));await expect(owner,'record-trash',400,post({id:release.id}));await expect(owner,'record-purge',409,post({id:release.id,confirmed:true,retention_checked:true}));await expect(owner,'record-trash',200,post({id:release.id,confirmed:true}));eq(record(release.id).state,'trashed');eq(sha(fs.readFileSync(archived+'/signed.pdf')),beforeHash);eq(json(await expect(owner,'list',200)).records.some(v=>v.id===release.id),false);eq(json(await expect(owner,'list&trash=1',200)).records.some(v=>v.id===release.id),true);await expect(owner,'record-purge',400,post({id:release.id,confirmed:true}));
