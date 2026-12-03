@@ -79,7 +79,7 @@ export function mountMontagePlanning(root, api, loadRecords) {
       const planned = Boolean(schedule.installation_date);
       const dateLabel = planned ? formatDate(schedule.installation_date)+(schedule.installation_time?' · '+schedule.installation_time+' Uhr':'') : 'Noch ungeplant';
       append(actions,'span',planned?'Montage: '+dateLabel:dateLabel,planned?'montage-planned':'montage-open');
-      const membership=append(actions,'button',hidden?'Manuell übernehmen':'Aus Planung entfernen',hidden?'secondary compact':'montage-membership');membership.type='button';
+      const membership=append(hidden?actions:identity,'button',hidden?'Manuell übernehmen':'Aus Planung entfernen',hidden?'secondary compact':'montage-membership');membership.type='button';
       membership.onclick=async()=>{
         if(saving||loading)return;
         saving=true;membership.disabled=true;$('reload').disabled=true;

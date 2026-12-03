@@ -173,7 +173,7 @@
   border-radius: 10px;
   margin-bottom: 6px;
 }
-.montage-identity { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.montage-identity { display: flex; flex-direction: column; align-self: stretch; justify-content: center; min-width: 0; overflow-wrap: anywhere; }
 .montage-identity strong { font-size: 17px; }
 .montage-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .montage-planned,.montage-open { font-size: 14px; font-weight: 700; border-radius: 7px; padding: 5px 8px; }
@@ -182,7 +182,7 @@
 .montage-form { grid-column: 1/-1; border-top: 1px solid #d5e0dc; padding-top: 12px; }
 .montage-form label { margin-top: 0; }
 .montage-form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.montage-membership { font-size: 13px; font-weight: 400; min-height: 30px; padding: 5px 8px; background: transparent; color: #4a6368; text-decoration: underline; border: 0; }
+.montage-membership { align-self: flex-start; margin-top: 8px; font-size: 13px; font-weight: 400; min-height: 30px; padding: 5px 0; background: transparent; color: #4a6368; text-decoration: underline; border: 0; }
 .montage-membership:hover { color: #12363e; }
 .order-planning-controls .order-status-actions { margin-top: 8px; }
 @media (max-width: 560px) {
