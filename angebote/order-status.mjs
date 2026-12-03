@@ -138,6 +138,7 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
   const $ = key => editor.querySelector('[data-order="' + key + '"]');
   const fields = $('schedule');
   const upload = $('upload');
+  const internalPayment = $('internal-payment');
   const saveFeedback = $('save-feedback') || $('feedback');
   const invoiceFeedback = $('invoice-feedback') || $('feedback');
   const fileFeedback = $('file-feedback') || $('feedback');
@@ -158,6 +159,9 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
     $('advance').hidden = view.insurance;
     upload.elements.kind.querySelector('[value="advance"]').hidden = view.insurance;
     if (!view.insurance) upload.elements.audience.value = 'customer';
+    $('internal-audience').hidden = !view.insurance;
+    internalPayment.elements.kind.querySelector('[value="advance"]').hidden = view.insurance;
+    if (!view.insurance) internalPayment.elements.audience.value = 'customer';
 
     if (!keepDraft) {
       for (const [key, value] of Object.entries(view.schedule)) {
@@ -173,14 +177,17 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
     }
     if (!keepDraft || scheduleUnchanged) scheduleRevision = view.revision;
     $('files').replaceChildren();
-    for (const file of view.files) {
+    const deadlines = view.invoice_deadlines || view.files;
+    for (const file of deadlines) {
       const audience = file.audience === 'insurer' ? 'Versicherung' : 'Kunde';
-      const label = INVOICE_LABELS[file.kind] + ' · ' + file.name + ' · ' + audience;
+      const label = INVOICE_LABELS[file.kind] + ' · ' + file.name + ' · ' + audience + (file.internal_only ? ' · Nur intern' : '');
       const received = invoicePaymentReceived(file, view.schedule);
-      const item = appendText($('files'), 'li', label + (received ? ' · Zahlung eingegangen' : file.due_date ? ' · Fällig am ' + formatDate(file.due_date) : ''));
+      const dueText = file.due_date ? ' · Fällig am ' + formatDate(file.due_date) : ' · Fälligkeit noch nicht erfasst';
+      const reminderText = file.reminded_on && file.reminder_due_date ? ' · Gemahnt am ' + formatDate(file.reminded_on) + ' · Neue Frist bis ' + formatDate(file.reminder_due_date) : '';
+      const item = appendText($('files'), 'li', label + (received ? ' · Zahlung eingegangen' : dueText + reminderText));
       if (!view.active) continue;
       const details = appendText(item, 'details', '', 'invoice-due-edit');
-      appendText(details, 'summary', file.kind === 'advance' ? (file.due_date ? 'Fälligkeit bearbeiten' : 'Fälligkeit eintragen') : 'Fälligkeit und Zahlung bearbeiten');
+      appendText(details, 'summary', file.kind === 'advance' ? 'Fälligkeit und Mahnung bearbeiten' : 'Fälligkeit, Zahlung und Mahnung bearbeiten');
       const form = appendText(details, 'form', '');
       const dueLabel = appendText(form, 'label', 'Fällig am');
       const input = appendText(dueLabel, 'input', '');
@@ -196,13 +203,38 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
         paid.checked = file.paid === true;
         appendText(label, 'span', 'Zahlung eingegangen');
       }
+      const reminderLabel = appendText(form, 'label', '', 'check');
+      const reminded = appendText(reminderLabel, 'input', '');
+      reminded.type = 'checkbox';
+      reminded.checked = Boolean(file.reminded_on && file.reminder_due_date);
+      appendText(reminderLabel, 'span', 'Mahnung versendet');
+      const reminderFields = appendText(form, 'div', '', 'order-status-grid');
+      const remindedInput = appendText(appendText(reminderFields, 'label', 'Gemahnt am'), 'input', '');
+      const extendedInput = appendText(appendText(reminderFields, 'label', 'Neue Zahlungsfrist bis'), 'input', '');
+      for (const [field, value] of [[remindedInput,file.reminded_on],[extendedInput,file.reminder_due_date]]) {
+        field.type = 'date';
+        field.value = value ? (field.type === 'date' ? value : formatDate(value)) : '';
+      }
+      function syncReminder() {
+        reminderFields.hidden = !reminded.checked;
+        remindedInput.required = reminded.checked;
+        extendedInput.required = reminded.checked;
+      }
+      reminded.onchange = () => {
+        if (reminded.checked && !remindedInput.value) remindedInput.value = berlinCalendarDate();
+        syncReminder();
+      };
+      syncReminder();
       const save = appendText(form, 'button', 'Speichern', 'secondary');
       save.type = 'submit';
       form.onsubmit = event => {
         event.preventDefault();
-        let dueDate;
+        let dueDate, remindedOn, extended;
         try {
           dueDate = enteredDate(input.value, 'Fällig am');
+          remindedOn = reminded.checked ? enteredDate(remindedInput.value, 'Gemahnt am') : '';
+          extended = reminded.checked ? enteredDate(extendedInput.value, 'Neue Zahlungsfrist bis') : '';
+          if (reminded.checked && (!remindedOn || !extended || extended < remindedOn)) throw Error('Bitte Mahndatum und neue Zahlungsfrist prüfen.');
         } catch (error) {
           fileFeedback.textContent = error.message;
           return;
@@ -210,10 +242,20 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
         run('order-status-invoice-due', {
           id: record.id, file_id: file.id, due_date: dueDate, previous_due_date: savedDueDate,
           ...(paid ? {paid: paid.checked, previous_paid: file.paid === true} : {}),
-        }, 'Fälligkeit und Zahlung gespeichert.', fileFeedback);
+          reminded_on: remindedOn, reminder_due_date: extended,
+          previous_reminded_on: file.reminded_on || '', previous_reminder_due_date: file.reminder_due_date || '',
+        }, 'Zahlungsstatus gespeichert.', fileFeedback);
       };
+      if (file.internal_only) {
+        const remove = appendText(details, 'button', 'Internen Eintrag entfernen', 'secondary');
+        remove.type = 'button';
+        remove.onclick = () => {
+          if (busy || !globalThis.confirm('Diesen internen Rechnungseintrag entfernen?')) return;
+          run('order-status-payment-remove', {id:record.id,file_id:file.id,confirmed:true}, 'Interner Eintrag entfernt.', fileFeedback);
+        };
+      }
     }
-    $('invoice-heading').hidden = !view.files.length;
+    $('invoice-heading').hidden = !deadlines.length;
     $('close').hidden = view.closed && !view.cleanup_pending;
     $('close').textContent = view.cleanup_pending ? 'Rechnungskopien erneut entfernen' : 'Auftrag abschließen';
     $('fallback').hidden = true;
@@ -227,7 +269,7 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
     controls.forEach(control => { control.disabled = true; });
     try {
       const result = await api(action, { method: 'POST', body });
-      const invoiceChanged = action === 'order-status-invoice' || action === 'order-status-invoice-due';
+      const invoiceChanged = ['order-status-invoice','order-status-invoice-due','order-status-payment-add','order-status-payment-remove'].includes(action);
       render(result, invoiceChanged && scheduleEdited);
       $('panel').hidden = false;
       if (action === 'order-status-owner') saveFeedback.textContent = '';
@@ -319,6 +361,25 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
     if (view.revision !== current) {
       upload.elements.invoice.value = '';
       if (upload.elements.due_date) upload.elements.due_date.value = '';
+    }
+  };
+  internalPayment.onsubmit = async event => {
+    event.preventDefault();
+    if (busy) return;
+    const data = Object.fromEntries(new FormData(internalPayment));
+    const feedback = $('internal-feedback');
+    try {
+      data.due_date = enteredDate(data.due_date, 'Fällig am');
+      if (!data.due_date) throw Error('Bitte das Fälligkeitsdatum eintragen.');
+    } catch (error) {
+      feedback.textContent = error.message;
+      return;
+    }
+    const current = view.revision;
+    await run('order-status-payment-add', {...data,id:record.id}, 'Rechnung intern erfasst.', feedback);
+    if (view.revision !== current) {
+      internalPayment.elements.name.value = '';
+      internalPayment.elements.due_date.value = '';
     }
   };
   $('close').onclick = () => {

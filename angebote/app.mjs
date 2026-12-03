@@ -1,7 +1,7 @@
 import {saveOfferWithRecovery} from './upload-recovery.mjs?v=20261126-links-2';
-import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261203-unterschriftsdatum';
+import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261203-mahnstatus';
 import {mountRecordActions,workflowURL,customerTokenFromFragment} from './records.mjs?v=20261126-links-2';
-import {mountOrderStatusEditor, mountCustomerOfferCopy, orderStatusURL} from './order-status.mjs?v=20261203-unterschriftsdatum';
+import {mountOrderStatusEditor, mountCustomerOfferCopy, orderStatusURL} from './order-status.mjs?v=20261203-mahnstatus';
 import {renderInsuranceSummary} from './insurance.mjs?v=20261110-eigenanteil-1';
 import {checkoutFromPDF} from './offer-checkout.mjs?v=20261109-versicherung-1';
 import {authorityDefinition,mountAuthority,authorityFromForm,authorityPayload,renderAuthoritySummary,authorityPage} from './authority.mjs?v=20261109-versicherung-1';
@@ -418,7 +418,7 @@ $('load-records').onclick=async()=>{
    }
    if(r.state==='archive_pending')button('Archivierung erneut versuchen',async()=>{const result=await api('archive-retry',{method:'POST',body:{id:r.id}});message(result.ok?'Archiv bestätigt. Kundenlink gesperrt.':'Unterschrift ist vorübergehend geschützt gespeichert. Archivierung steht noch aus.');$('load-records').click();},true);
    if(r.state==='active')button('Diesen Link sperren',async()=>{await api('revoke',{method:'POST',body:{id:r.id}});$('load-records').click();});
-   mountOrderStatusEditor(card,r,api,data=>{r.ordered_on=data.schedule?.ordered_on||'';r.invoice_deadlines=data.files||[];r.order_status_closed=!!data.closed;const row=overviewRows.get(r.id);if(row){row.querySelector('.record-status').textContent=recordStateLabel(r);renderRecordOverview();}});
+   mountOrderStatusEditor(card,r,api,data=>{r.ordered_on=data.schedule?.ordered_on||'';r.invoice_deadlines=data.invoice_deadlines||data.files||[];r.order_status_closed=!!data.closed;const row=overviewRows.get(r.id);if(row){row.querySelector('.record-status').textContent=recordStateLabel(r);renderRecordOverview();}});
    addRow(r,card);
   }
   renderRecordOverview();

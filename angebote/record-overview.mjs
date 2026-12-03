@@ -1,4 +1,4 @@
-import {berlinCalendarDate, invoiceDueText, INVOICE_LABELS} from './order-status.mjs?v=20261203-unterschriftsdatum';
+import {berlinCalendarDate, invoiceDueText, INVOICE_LABELS} from './order-status.mjs?v=20261203-mahnstatus';
 
 const DAY = 86400000;
 const names = {trashed:'Papierkorb',insurance_pending:'Versichererzusage ausstehend',active:'Angebot offen',completed:'Unterschrieben',archive_pending:'Unterschrieben · Archivierung ausstehend',revoked:'Gesperrt',replaced:'Ersetzt'};
@@ -55,10 +55,14 @@ export function recordPaymentDeadlines(record,today=berlinCalendarDate()){
  return (record.invoice_deadlines||[]).filter(file=>!file.paid).map(file=>{
   const label=INVOICE_LABELS[file.kind]||'Rechnung';
   const name=label+(file.audience==='insurer'?' (Versicherung)':'');
-  if(!calendarDay(file.due_date))return {kind:'unknown',name,file:file.name,label:'Zahlungsfrist: '+name+' · Datum fehlt'};
-  const remaining=(asDay(file.due_date)-asDay(today))/DAY;
+  const reminded=calendarDay(file.reminded_on)&&calendarDay(file.reminder_due_date);
+  const endDate=reminded?file.reminder_due_date:file.due_date;
+  if(!calendarDay(endDate))return {kind:'unknown',name,file:file.name,label:'Zahlungsfrist: '+name+' · Datum fehlt'};
+  const remaining=(asDay(endDate)-asDay(today))/DAY;
+  const deadline=remaining<0?'Zahlungsfrist abgelaufen seit '+dateText(iso(asDay(endDate)+DAY)):invoiceDueText(endDate,today);
+  const reminder=reminded?' · Gemahnt am '+dateText(file.reminded_on)+' · Neue Frist bis '+dateText(endDate):remaining<0?' · Noch nicht gemahnt':'';
   return {kind:remaining<0?'payment_elapsed':remaining===0?'payment_today':'payment_waiting',
-   name,file:file.name,endDate:file.due_date,remaining,label:'Zahlungsfrist: '+name+' · '+invoiceDueText(file.due_date,today)};
+   name,file:file.name,endDate,remaining,label:(remaining<0?'':'Zahlungsfrist: ')+name+' · '+deadline+reminder};
  }).sort((a,b)=>compare(a.endDate||'9999-99-99',b.endDate||'9999-99-99'));
 }
 
@@ -136,7 +140,7 @@ export function updateWaitLabels(root,records,today=berlinCalendarDate(),now=Dat
   container.replaceChildren(...payments.map(payment=>{
    const badge=container.ownerDocument.createElement('span');
    badge.className='record-payment-days';badge.dataset.waitKind=payment.kind;badge.textContent=payment.label;
-   badge.title=payment.file+(payment.endDate?' · Fällig am '+dateText(payment.endDate):'');
+   badge.title=payment.file+(payment.endDate?' · Zahlungsfrist bis '+dateText(payment.endDate):'');
    return badge;
   }));
   container.hidden=!payments.length;

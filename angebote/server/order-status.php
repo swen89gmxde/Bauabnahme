@@ -187,7 +187,7 @@ function recordOverviewFields(array $record): array {
         'archive_test' => !empty($record['archive_test']),
         'minimum_wait_days' => $knownAgb ? 14 : null,
         'ordered_on' => $status['schedule']['ordered_on'] ?? '',
-        'invoice_deadlines' => orderStatusFiles($status),
+        'invoice_deadlines' => ownerInvoiceDeadlines($status),
         'customer_mail_sent' => empty($record['archive_test']) && (!empty($record['offer_email_sent_at'])
             || ($record['customer_copy']['state'] ?? '') === 'submitted'),
         'order_status_closed' => !empty($status['closed_at']),
@@ -213,6 +213,24 @@ function orderStatusFiles(array $status, ?string $audience = null): array {
     return array_reverse($files);
 }
 
+// Owner-only payment information. Manual entries have no customer-downloadable file.
+function ownerInvoiceDeadlines(array $status): array {
+    $entries = [];
+    foreach (['files', 'payment_items'] as $source) {
+        foreach ($status[$source] ?? [] as $file) {
+            $entries[] = array_intersect_key($file, array_flip(['id','name','kind','audience','due_date'])) + [
+                'paid' => $file['kind'] === 'advance'
+                    ? ($status['schedule']['advance_received'] ?? false) === true
+                    : ($file['paid'] ?? false) === true,
+                'reminded_on' => $file['reminded_on'] ?? '',
+                'reminder_due_date' => $file['reminder_due_date'] ?? '',
+                'internal_only' => $source === 'payment_items',
+            ];
+        }
+    }
+    return array_reverse($entries);
+}
+
 function ownerOrderStatusView(array $record, array $status): array {
     $closed = !empty($status['closed_at']);
     $active = !$closed && orderStatusCurrent($record);
@@ -230,6 +248,7 @@ function ownerOrderStatusView(array $record, array $status): array {
         'tokens' => $tokens,
         'schedule' => $status['schedule'] ?? emptyOrderSchedule(),
         'files' => orderStatusFiles($status),
+        'invoice_deadlines' => ownerInvoiceDeadlines($status),
         'revision' => $status['revision'] ?? 0,
         'insurance' => orderStatusHasInsurer($record),
         'claim_number' => $record['insurance']['receipt']['claim_number'] ?? '',
@@ -362,8 +381,10 @@ function updateOrderInvoiceDueDate(array $record, array $status, array $input): 
     }
     if (!array_key_exists('due_date', $input)) abortPortal('Bitte ein Fälligkeitsdatum angeben oder das Feld leeren.');
     $dueDate = parseOrderDate($input['due_date']);
-    foreach ($status['files'] as $index => $file) {
-        if ($file['id'] !== $fileId) continue;
+    foreach (['files','payment_items'] as $source) {
+        $index = array_search($fileId, array_column($status[$source] ?? [], 'id'), true);
+        if ($index === false) continue;
+        $file = $status[$source][$index];
         $previous = $file['due_date'] ?? '';
         $previousPaid = ($file['paid'] ?? false) === true;
         $paid = $previousPaid;
@@ -374,15 +395,64 @@ function updateOrderInvoiceDueDate(array $record, array $status, array $input): 
             if ($previousPaid !== $paid && ($input['previous_paid'] ?? null) !== $previousPaid)
                 abortPortal('Der Zahlungseingang wurde bereits geändert. Bitte den Auftragsstatus erneut öffnen.', 409);
         }
-        if ($previous === $dueDate && $previousPaid === $paid) return $status;
+        $previousReminded = $file['reminded_on'] ?? '';
+        $previousExtended = $file['reminder_due_date'] ?? '';
+        $reminded = $previousReminded;
+        $extended = $previousExtended;
+        if (array_key_exists('reminded_on', $input) || array_key_exists('reminder_due_date', $input)) {
+            $reminded = parseOrderDate($input['reminded_on'] ?? '');
+            $extended = parseOrderDate($input['reminder_due_date'] ?? '');
+            if (($reminded === '') !== ($extended === '') || ($reminded !== '' && $extended < $reminded))
+                abortPortal('Bitte Mahndatum und neue Zahlungsfrist vollständig und chronologisch eintragen.');
+            if (($reminded !== $previousReminded || $extended !== $previousExtended)
+                && (($input['previous_reminded_on'] ?? null) !== $previousReminded || ($input['previous_reminder_due_date'] ?? null) !== $previousExtended))
+                abortPortal('Die Mahnung wurde bereits geändert. Bitte den Auftragsstatus erneut öffnen.', 409);
+        }
+        if ($previous === $dueDate && $previousPaid === $paid && $reminded === $previousReminded && $extended === $previousExtended) return $status;
         if ($previous !== $dueDate && ($input['previous_due_date'] ?? null) !== $previous) {
             abortPortal('Die Fälligkeit wurde bereits geändert. Bitte den Auftragsstatus erneut öffnen.', 409);
         }
-        $status['files'][$index]['due_date'] = $dueDate;
-        if ($previousPaid !== $paid) $status['files'][$index]['paid'] = $paid;
+        $status[$source][$index]['due_date'] = $dueDate;
+        if ($previousPaid !== $paid) $status[$source][$index]['paid'] = $paid;
+        if ($reminded !== $previousReminded || $extended !== $previousExtended) {
+            $status[$source][$index]['reminded_on'] = $reminded;
+            $status[$source][$index]['reminder_due_date'] = $extended;
+        }
         return saveOrderStatusChange($record['id'], $status);
     }
     abortPortal('Diese Rechnung ist hier nicht verfügbar.', 404);
+}
+
+function addInternalInvoiceDeadline(array $record, array $status, array $input): array {
+    $kind = $input['kind'] ?? '';
+    $audience = $input['audience'] ?? '';
+    $insurance = orderStatusHasInsurer($record);
+    if (!in_array($kind, ['advance','interim','invoice','final'], true) || ($insurance && $kind === 'advance')
+        || !in_array($audience, ['customer','insurer'], true) || (!$insurance && $audience !== 'customer'))
+        abortPortal('Bitte Rechnungsart und Empfänger passend zum Auftrag auswählen.');
+    $dueDate = parseOrderDate($input['due_date'] ?? '');
+    if ($dueDate === '') abortPortal('Bitte das tatsächliche Fälligkeitsdatum der Rechnung eintragen.');
+    $name = cleanText($input['name'] ?? '', 100);
+    if ($name === '') $name = 'Intern erfasst';
+    $items = $status['payment_items'] ?? [];
+    foreach ($items as $item) {
+        if ($item['kind'] === $kind && $item['audience'] === $audience && $item['name'] === $name && $item['due_date'] === $dueDate) return $status;
+    }
+    if (count($items) >= 30) abortPortal('Bitte vorhandene interne Rechnungseinträge prüfen.');
+    $items[] = ['id'=>bin2hex(random_bytes(16)), 'kind'=>$kind, 'audience'=>$audience,
+        'name'=>$name, 'due_date'=>$dueDate, 'paid'=>false];
+    $status['payment_items'] = $items;
+    return saveOrderStatusChange($record['id'], $status);
+}
+
+function removeInternalInvoiceDeadline(array $record, array $status, array $input): array {
+    if (($input['confirmed'] ?? false) !== true) abortPortal('Bitte das Entfernen bestätigen.');
+    foreach ($status['payment_items'] ?? [] as $index => $item) {
+        if ($item['id'] !== ($input['file_id'] ?? null)) continue;
+        array_splice($status['payment_items'], $index, 1);
+        return saveOrderStatusChange($record['id'], $status);
+    }
+    abortPortal('Dieser interne Rechnungseintrag ist nicht verfügbar.', 404);
 }
 
 function closeOrderStatus(string $id, array $status, array $input): array {
@@ -430,6 +500,12 @@ function handleOwnerOrderStatus(string $action, array $input, array $upload = []
     }
     if ($action === 'order-status-invoice-due') {
         return ownerOrderStatusView($record, updateOrderInvoiceDueDate($record, $status, $input));
+    }
+    if ($action === 'order-status-payment-add') {
+        return ownerOrderStatusView($record, addInternalInvoiceDeadline($record, $status, $input));
+    }
+    if ($action === 'order-status-payment-remove') {
+        return ownerOrderStatusView($record, removeInternalInvoiceDeadline($record, $status, $input));
     }
     if (($input['revision'] ?? null) !== $status['revision']) {
         abortPortal('Der Stand wurde bereits geändert. Bitte den Auftragsstatus erneut öffnen.', 409);

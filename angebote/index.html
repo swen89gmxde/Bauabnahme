@@ -6,7 +6,7 @@
 <title>Angebot unterschreiben · Sichtwerk – Neubauer</title>
 <link rel="stylesheet" href="style.css?v=20261130-gueltigkeit-1">
 <script defer src="vendor/pdf-lib.min.js"></script><script defer src="vendor/signature_pad.umd.min.js"></script>
-<script type="module" src="app.mjs?v=20261203-unterschriftsdatum"></script>
+<script type="module" src="app.mjs?v=20261203-mahnstatus"></script>
 <link rel="stylesheet" href="kundenstatus.css?v=20261203-fristen">
 <link rel="stylesheet" href="ablauf.css?v=20261202-kompakt">
 </head>
@@ -203,7 +203,29 @@
         <button type="submit" class="secondary">Rechnung bereitstellen</button>
         <p data-order="invoice-feedback" class="hint invoice-feedback" role="status"></p>
       </form>
-      <h4 data-order="invoice-heading" hidden>Bereitgestellte Rechnungen</h4>
+      <details class="owner-details">
+        <summary>Rechnung ohne Upload intern erfassen</summary>
+        <p class="hint">Für bereits anderweitig versendete Rechnungen. Bei einer hier bereitgestellten Rechnung die Fälligkeit direkt darunter bearbeiten.</p>
+        <form data-order="internal-payment" autocomplete="off">
+          <div class="order-status-grid">
+            <label>Rechnungsart<select name="kind" required>
+              <option value="invoice">Rechnung</option>
+              <option value="advance">Vorauszahlungsrechnung</option>
+              <option value="interim">Zwischenrechnung</option>
+              <option value="final">Schlussrechnung</option>
+            </select></label>
+            <label data-order="internal-audience" hidden>Empfänger<select name="audience" required>
+              <option value="customer">Kunde</option>
+              <option value="insurer">Versicherung</option>
+            </select></label>
+            <label>Rechnungsnummer (optional)<input type="text" name="name" maxlength="100"></label>
+            <label>Fällig am<input type="date" name="due_date" required></label>
+          </div>
+          <button type="submit" class="secondary">Intern erfassen</button>
+          <p data-order="internal-feedback" class="hint" role="status"></p>
+        </form>
+      </details>
+      <h4 data-order="invoice-heading" hidden>Zahlungsfristen und Mahnungen</h4>
       <p data-order="file-feedback" class="hint invoice-feedback" role="status"></p>
       <ul data-order="files"></ul>
       <section data-order="insurance-actions" class="owner-details" hidden>

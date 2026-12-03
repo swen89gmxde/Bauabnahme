@@ -200,6 +200,37 @@ try {
   await expect(owner, 'order-status-invoice-due', 200, { body: due(normal.id, xmlFile.id, '', '2026-12-15') });
   assert.equal((await statusView(customer)).files.find(file => file.id === xmlFile.id).due_date, '');
   assert.equal((await download(customer, xmlFile.id)).text, xml);
+  const internalPayment={id:normal.id,kind:'invoice',audience:'customer',name:'RE-MUSTER-17',due_date:'2026-11-25'};
+  await expect(guest,'order-status-payment-add',401,{body:internalPayment});
+  await expect(owner,'order-status-payment-add',400,{body:{...internalPayment,due_date:''}});
+  const manuallyAdded=json(await expect(owner,'order-status-payment-add',200,{body:internalPayment}));
+  const manualInvoice=manuallyAdded.invoice_deadlines.find(file=>file.internal_only);
+  assert.equal(manualInvoice.due_date,'2026-11-25');
+  assert.equal(manualInvoice.reminded_on,'');
+  assert.equal(manuallyAdded.files.length,2);
+  assert.equal((await statusView(customer)).files.length,2);
+  const duplicateManual=json(await expect(owner,'order-status-payment-add',200,{body:internalPayment}));
+  assert.equal(duplicateManual.invoice_deadlines.length,3);
+  const reminder={...due(normal.id,manualInvoice.id,'2026-11-25','2026-11-25'),reminded_on:'2026-12-03',reminder_due_date:'2026-12-10',previous_reminded_on:'',previous_reminder_due_date:''};
+  await expect(guest,'order-status-invoice-due',401,{body:reminder});
+  await expect(owner,'order-status-invoice-due',400,{body:{...reminder,reminder_due_date:''}});
+  await expect(owner,'order-status-invoice-due',400,{body:{...reminder,reminder_due_date:'2026-12-02'}});
+  const updated=json(await expect(owner,'order-status-invoice-due',200,{body:reminder}));
+  assert.equal(updated.invoice_deadlines.find(file=>file.id===manualInvoice.id).reminder_due_date,'2026-12-10');
+  const currentOverview=json(await expect(owner,'list',200)).records.find(record=>record.id===normal.id);
+  assert.equal(currentOverview.invoice_deadlines.find(file=>file.id===manualInvoice.id).reminded_on,'2026-12-03');
+  assert.equal(currentOverview.invoice_deadlines.find(file=>file.id===manualInvoice.id).due_date,'2026-11-25');
+  await expect(owner,'order-status-invoice-due',409,{body:{...reminder,reminder_due_date:'2026-12-11'}});
+  const realReminder={...due(normal.id,xmlFile.id,'',''),reminded_on:'2026-12-03',reminder_due_date:'2026-12-10',previous_reminded_on:'',previous_reminder_due_date:''};
+  const realUpdated=json(await expect(owner,'order-status-invoice-due',200,{body:realReminder}));
+  assert.equal(realUpdated.invoice_deadlines.find(file=>file.id===xmlFile.id).reminded_on,'2026-12-03');
+  assert.equal((await statusView(customer)).files.find(file=>file.id===xmlFile.id).reminded_on,undefined);
+  const paidManual=json(await expect(owner,'order-status-invoice-due',200,{body:{...due(normal.id,manualInvoice.id,'2026-11-25','2026-11-25'),paid:true,previous_paid:false}}));
+  assert.equal(paidManual.invoice_deadlines.find(file=>file.id===manualInvoice.id).paid,true);
+  await expect(owner,'order-status-payment-remove',400,{body:{id:normal.id,file_id:manualInvoice.id}});
+  await expect(owner,'order-status-payment-remove',404,{body:{id:normal.id,file_id:xmlFile.id,confirmed:true}});
+  await expect(owner,'order-status-payment-remove',200,{body:{id:normal.id,file_id:manualInvoice.id,confirmed:true}});
+  assert.equal((await read(normal.id)).invoice_deadlines.some(file=>file.internal_only),false);
   await expect(owner, 'order-status-invoice', 400, {
     body: { id: normal.id, audience: 'customer', kind: 'final', invoice: new File(['<!DOCTYPE Invoice><Invoice/>'], 'falsch.xml') },
   });

@@ -94,6 +94,12 @@ const withBills={...start,invoice_deadlines:[
 ]};
 assert.deepEqual(recordPaymentDeadlines(withBills,today).map(p=>p.kind),['payment_elapsed','payment_waiting']);
 assert.equal(recordPaymentDeadlines(withBills,today)[1].label,'Zahlungsfrist: Schlussrechnung · Fällig in 14 Tagen');
+assert.equal(recordPaymentDeadlines(withBills,today)[0].label,'Zwischenrechnung · Zahlungsfrist abgelaufen seit 29.11.2026 · Noch nicht gemahnt');
+const remindedBill={...withBills,invoice_deadlines:[{kind:'invoice',name:'Rechnung',due_date:'2026-11-25',reminded_on:'2026-12-03',reminder_due_date:'2026-12-10',paid:false,internal_only:true}]};
+assert.equal(recordPaymentDeadlines(remindedBill,'2026-12-03')[0].label,'Zahlungsfrist: Rechnung · Fällig in 7 Tagen · Gemahnt am 03.12.2026 · Neue Frist bis 10.12.2026');
+assert.equal(recordPaymentDeadlines(remindedBill,'2026-12-11')[0].label,'Rechnung · Zahlungsfrist abgelaufen seit 11.12.2026 · Gemahnt am 03.12.2026 · Neue Frist bis 10.12.2026');
+assert.equal(recordPaymentDeadlines(remindedBill,'2026-12-03')[0].endDate,'2026-12-10');
+assert.equal(recordPaymentDeadlines({...remindedBill,invoice_deadlines:[{...remindedBill.invoice_deadlines[0],paid:true}]},'2026-12-11').length,0);
 assert.equal(recordPaymentDeadlines({...withBills,ordered_on:today},today).length,2);
 assert.equal(recordPaymentDeadlines({...withBills,order_status_closed:true},today).length,0);
 assert.equal(selectRecords([withBills],{filter:'payment_elapsed',today}).length,1);
