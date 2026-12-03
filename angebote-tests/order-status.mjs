@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { berlinCalendarDate, invoiceDueText, invoicePaymentReceived, orderStatusMessage, orderStatusURL } from '../angebote/order-status.mjs';
+import { deliveryCalendarWeek, selectMontageEntries } from '../angebote/montage-planning.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const modules = process.env.PHP_WASM_MODULE_ROOT || path.join(root, 'node_modules');
@@ -103,6 +104,26 @@ try {
   assert.equal(invoicePaymentReceived({kind:'final'}, {advance_received:true}), false);
   assert.equal(invoicePaymentReceived({kind:'final',paid:true}), true);
   assert.equal(invoicePaymentReceived({kind:'final',paid:false}), false);
+  assert.equal(deliveryCalendarWeek('2026-12-07'),'2026-W50');
+  assert.equal(deliveryCalendarWeek('2027-01-01'),'2026-W53');
+  assert.equal(deliveryCalendarWeek('2027-01-04'),'2027-W01');
+  assert.equal(deliveryCalendarWeek('2026-02-30'),'');
+  const planningRecord=(id,name,order_schedule,fields={})=>({id,customer_name:name,commission:'AG-'+id,state:'completed',order_status_active:true,order_schedule,...fields});
+  const planning=[
+    planningRecord('1','Zeller',{delivery_week:'2026-W50'}),
+    planningRecord('2','Baier',{delivery_week:'2026-W50',installation_date:'2026-12-15'}),
+    planningRecord('3','Atim',{delivery_date:'2026-12-02'}),
+    planningRecord('4','Klug',{delivery_week:'2026-W49',delivery_date:'2026-12-10'}),
+    planningRecord('5','Geschlossen',{delivery_week:'2026-W49'},{order_status_closed:true}),
+    planningRecord('6','Ohne Termin',{}),
+    planningRecord('7','Test',{delivery_week:'2026-W49'},{archive_test:true}),
+    planningRecord('8','Alt',{delivery_week:'2026-W49'},{order_status_active:false}),
+    planningRecord('9','Offen',{delivery_week:'2026-W49'},{state:'active'})
+  ];
+  assert.deepEqual(selectMontageEntries(planning).map(e=>[e.record.id,e.week]),[['3','2026-W49'],['2','2026-W50'],['4','2026-W50'],['1','2026-W50']]);
+  assert.deepEqual(selectMontageEntries(planning,{filter:'open'}).map(e=>e.record.id),['3','4','1']);
+  assert.deepEqual(selectMontageEntries(planning,{filter:'planned'}).map(e=>e.record.id),['2']);
+  assert.deepEqual(selectMontageEntries(planning,{query:'ag-4'}).map(e=>e.record.id),['4']);
   assert.equal(invoiceDueText('2026-03-30', berlinCalendarDate(new Date('2026-03-28T23:30:00Z'))), 'Fällig in 1 Tag');
   const lint = await php.run({ code: "<?php token_get_all(file_get_contents('" + web + "/server/order-status.php'), TOKEN_PARSE); echo 'OK';" });
   assert.equal(lint.text, 'OK', lint.errors);
@@ -154,6 +175,17 @@ try {
   await expect(owner, 'order-status-save', 400, { body: { id: normal.id, revision: first.revision, schedule: { delivery_week: '2026-W00' } } });
   first = json(await expect(owner, 'order-status-save', 200, { body: { id: normal.id, revision: first.revision, schedule } }));
   assert.deepEqual((await statusView(customer)).schedule, schedule);
+  const planList=json(await expect(owner,'list',200)).records;
+  const planningEntry=selectMontageEntries(planList).find(e=>e.record.id===normal.id);
+  assert.equal(planningEntry.week,'2026-W49');
+  assert.deepEqual(planningEntry.schedule,schedule);
+  assert.equal(planningEntry.record.order_schedule_revision,first.revision);
+  const rescheduled={...planningEntry.schedule,installation_date:'2026-12-15',installation_time:'09:45'};
+  await expect(guest,'order-status-save',401,{body:{id:normal.id,revision:planningEntry.record.order_schedule_revision,schedule:rescheduled}});
+  first=json(await expect(owner,'order-status-save',200,{body:{id:normal.id,revision:planningEntry.record.order_schedule_revision,schedule:rescheduled}}));
+  assert.deepEqual((await statusView(customer)).schedule,rescheduled);
+  await expect(owner,'order-status-save',409,{body:{id:normal.id,revision:planningEntry.record.order_schedule_revision,schedule}});
+  first=json(await expect(owner,'order-status-save',200,{body:{id:normal.id,revision:first.revision,schedule}}));
   await expect(owner, 'order-status-save', 409, { body: { id: normal.id, revision: first.revision - 1, schedule: {} } });
   await expect(owner, 'order-status-invoice', 400, pdfUpload(normal.id, 'insurer', 'final'));
   await expect(owner, 'order-status-invoice', 400, pdfUpload(normal.id, 'customer', 'final', Buffer.from('<html/>'), 'keine-rechnung.pdf'));

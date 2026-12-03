@@ -39,7 +39,7 @@ export function invoicePaymentReceived(file, schedule) {
   return file.paid === true || (file.kind === 'advance' && schedule?.advance_received === true);
 }
 
-function enteredDate(input, label) {
+export function enteredDate(input, label) {
   const value = input.trim();
   if (!value) return '';
   const german = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(value) || /^(\d{2})(\d{2})(\d{4})$/.exec(value);
@@ -62,7 +62,7 @@ function enteredWeek(input) {
   return iso;
 }
 
-function enteredTime(input, installationDate) {
+export function enteredTime(input, installationDate) {
   const value = input.trim();
   if (!value) return '';
   const parts = /^(\d{1,2}):?(\d{2})$/.exec(value);

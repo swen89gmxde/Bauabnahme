@@ -2,6 +2,7 @@ import {saveOfferWithRecovery} from './upload-recovery.mjs?v=20261126-links-2';
 import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261203-mahnstatus';
 import {mountRecordActions,workflowURL,customerTokenFromFragment} from './records.mjs?v=20261126-links-2';
 import {mountOrderStatusEditor, mountCustomerOfferCopy, orderStatusURL} from './order-status.mjs?v=20261203-mahnstatus';
+import {mountMontagePlanning} from './montage-planning.mjs?v=20261203-montageplanung';
 import {renderInsuranceSummary} from './insurance.mjs?v=20261110-eigenanteil-1';
 import {checkoutFromPDF} from './offer-checkout.mjs?v=20261109-versicherung-1';
 import {authorityDefinition,mountAuthority,authorityFromForm,authorityPayload,renderAuthoritySummary,authorityPage} from './authority.mjs?v=20261109-versicherung-1';
@@ -363,14 +364,29 @@ $('create-archive-test').onclick=async()=>{
 $('code-form').onsubmit=async e=>{e.preventDefault();const b=$('unlock-offer');b.disabled=true;try{await api('unlock',{method:'POST',token:currentToken,body:{code:$('customer-code').value.trim()}});$('customer-code').value='';await loadTokenOffer();message();}catch(e){if(['closed_link','expired_link','replaced_link'].includes(e.code))fail(e);else message(e.message);}finally{b.disabled=false;}};
 async function loadPreparationStatus(){const l=await api('legal'),ready=l.archive_provider==='strato'?l.archive_ready:l.drive_configured;$('archive-policy').textContent='Versicherungsablauf: Kundenangebot, Versichererzusage, Abtretung und sämtliche Anlagen werden dauerhaft geprüft auf STRATO archiviert. Andere neue Freigaben behalten die Ablage nur der unterschriebenen Angebots-PDF. Frühere Pakete bleiben unverändert.';$('notification-status').textContent=l.notification_enabled?'Benachrichtigung an '+l.notification_recipient+' nach bestätigter Archivierung.':'E-Mail-Benachrichtigung ist deaktiviert.';if($('drive-connect'))$('drive-connect').hidden=true;if($('change-password'))$('change-password').hidden=false;$('archive-test-admin').hidden=l.releases_enabled!==false;$('create-archive-test').disabled=!ready;$('archive-test-status').textContent=ready?'Bereit für einen unverbindlichen STRATO-Archivtest mit Musterunterlagen.':'Die geschützte Ablage ist noch nicht beschreibbar.';ownerCanPublish=ready&&l.releases_enabled!==false;$('publish-offer').disabled=!ownerCanPublish||!ownerFile;$('publish-offer').textContent=l.releases_enabled===false?'Kundenfreigaben nach dem Einrichtungstest':ready?'3. Kundenlink erstellen':'Kundenfreigaben nach Archiveinrichtung';$('archive-status').textContent=ready?'STRATO-Archiv bereit. Zugriff: Meine Vorgänge anzeigen → Unterschriebene PDF laden. Jeder Abschluss wird vor der Linksperre geprüft.':'Die geschützte STRATO-Ablage ist noch nicht verfügbar.';}
 let overviewRecords=[],overviewRows=new Map(),overviewLoad=0;
+async function loadOwnerRecords(trash=false,isCurrent=()=>true){
+ const records=[];
+ let offset=0;
+ do{
+  const page=await api('list'+(trash?'&trash=1':'')+'&offset='+offset);
+  if(!isCurrent())return null;
+  records.push(...page.records);
+  offset=page.next_offset??null;
+ }while(offset!==null);
+ return records;
+}
+const loadMontagePlanning=mountMontagePlanning($('montage-planning'),api,()=>loadOwnerRecords());
 function showOwnerWorkspace(view){
- const list=view==='records';$('preparation-view').hidden=list;$('records-admin').hidden=!list;
- $('owner-heading').textContent=list?'Alle Vorgänge':'Angebot vorbereiten';$('owner-intro').textContent=list?'Deine Kunden und Kommissionen auf einen Blick.':'Lexware-PDF auswählen, Unterschriftsstelle prüfen und einen Kundenlink erstellen.';
- for(const [id,selected] of [['open-preparation',!list],['open-records',list]]){$(id).className=selected?'primary':'secondary';$(id).setAttribute('aria-pressed',String(selected));}
- $('owner').classList.toggle('showing-records',list);window.scrollTo({top:0,behavior:'instant'});
+ const list=view==='records',planning=view==='planning';
+ $('preparation-view').hidden=list||planning;$('records-admin').hidden=!list;$('montage-planning').hidden=!planning;
+ $('owner-heading').textContent=planning?'Montageplanung':list?'Alle Vorgänge':'Angebot vorbereiten';
+ $('owner-intro').textContent=planning?'Aufträge nach Lieferwoche und Kommission.':list?'Deine Kunden und Kommissionen auf einen Blick.':'Lexware-PDF auswählen, Unterschriftsstelle prüfen und einen Kundenlink erstellen.';
+ for(const [id,selected] of [['open-preparation',!list&&!planning],['open-records',list],['open-montage-planning',planning]]){$(id).className=selected?'primary':'secondary';$(id).setAttribute('aria-pressed',String(selected));}
+ $('owner').classList.toggle('showing-records',list||planning);window.scrollTo({top:0,behavior:'instant'});
 }
 $('open-preparation').onclick=()=>showOwnerWorkspace('prepare');
 $('open-records').onclick=()=>{showOwnerWorkspace('records');$('load-records').click();};
+$('open-montage-planning').onclick=()=>{showOwnerWorkspace('planning');loadMontagePlanning();};
 function renderRecordOverview(){
  const root=$('record-list'),selected=selectRecords(overviewRecords,{query:$('records-search').value,filter:$('records-filter').value,sort:$('records-sort').value});
  root.replaceChildren(...selected.map(r=>overviewRows.get(r.id)).filter(Boolean));
@@ -388,9 +404,10 @@ $('records-trash').onchange=()=>{$('records-filter').value='all';$('load-records
 $('load-records').onclick=async()=>{
  try{
   if($('records-admin').hidden)return;
-  const request=++overviewLoad;recordsTrash=$('records-trash').checked;const trash=recordsTrash?'&trash=1':'',records=[];
-  $('records-count').textContent='Vorgänge werden geladen …';let offset=0;
-  do{const page=await api('list'+trash+'&offset='+offset);if(request!==overviewLoad)return;records.push(...page.records);offset=page.next_offset??null;}while(offset!==null);
+  const request=++overviewLoad;recordsTrash=$('records-trash').checked;
+  $('records-count').textContent='Vorgänge werden geladen …';
+  const records=await loadOwnerRecords(recordsTrash,()=>request===overviewLoad);
+  if(!records)return;
   const openIds=new Set([...overviewRows].filter(([,row])=>row.open).map(([id])=>id));overviewRecords=records;overviewRows=new Map();
   const addRow=(record,card)=>{const row=makeRecordRow(document,record,card);row.open=openIds.has(record.id);overviewRows.set(record.id,row);};
   for(const r of records){

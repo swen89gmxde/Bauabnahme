@@ -187,6 +187,9 @@ function recordOverviewFields(array $record): array {
         'archive_test' => !empty($record['archive_test']),
         'minimum_wait_days' => $knownAgb ? 14 : null,
         'ordered_on' => $status['schedule']['ordered_on'] ?? '',
+        'order_status_active' => !empty($status) && empty($status['closed_at']) && orderStatusCurrent($record),
+        'order_schedule' => $status['schedule'] ?? emptyOrderSchedule(),
+        'order_schedule_revision' => $status['revision'] ?? 0,
         'invoice_deadlines' => ownerInvoiceDeadlines($status),
         'customer_mail_sent' => empty($record['archive_test']) && (!empty($record['offer_email_sent_at'])
             || ($record['customer_copy']['state'] ?? '') === 'submitted'),
