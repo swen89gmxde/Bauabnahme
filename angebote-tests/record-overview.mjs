@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import {recordWait,recordStateLabel,recordOfferValidity,recordLinkValidity,selectRecords,makeRecordRow,updateWaitLabels} from '../angebote/record-overview.mjs';
+import {recordWait,recordStateLabel,recordOfferValidity,recordLinkValidity,recordPaymentDeadlines,selectRecords,makeRecordRow,updateWaitLabels} from '../angebote/record-overview.mjs';
 
 const signed=(date,extra={})=>({id:date,customer_name:'Mustermann',commission:'AG-2026-11-0110',state:'completed',accepted_at:date,minimum_wait_days:14,...extra});
 const start=signed('2026-11-26T14:00:00Z');
-assert.equal(recordWait(start,'2026-11-27').label,'Noch 13 Tage Wartezeit');
-assert.equal(recordWait(start,'2026-12-09').label,'Noch 1 Tag Wartezeit');
-assert.equal(recordWait(start,'2026-12-10').label,'Wartezeit endet heute');
-assert.equal(recordWait(start,'2026-12-11').label,'Wartezeit abgelaufen');
+assert.equal(recordWait(start,'2026-11-27').label,'Bestellwartezeit (AGB): noch 13 Tage');
+assert.equal(recordWait(start,'2026-12-09').label,'Bestellwartezeit (AGB): noch 1 Tag');
+assert.equal(recordWait(start,'2026-12-10').label,'Bestellwartezeit (AGB): endet heute');
+assert.equal(recordWait(start,'2026-12-11').label,'Bestellwartezeit (AGB): abgelaufen');
 assert.equal(recordWait(start,'2026-11-27').endDate,'2026-12-10');
 // Contract received Saturday; 14-day end on Saturday becomes Monday.
 assert.equal(recordWait(signed('2026-11-28T14:00:00Z'),'2026-11-28').endDate,'2026-12-14');
@@ -22,7 +22,9 @@ assert.equal(recordWait({...start,minimum_wait_days:null},'2026-11-27').kind,'un
 assert.equal(recordWait({...start,accepted_at:null},'2026-11-27').kind,'unknown');
 assert.equal(recordWait({...start,archive_test:true},'2026-11-27'),null);
 assert.equal(recordWait({...start,state:'trashed'},'2026-11-27'),null);
-assert.equal(recordWait({...start,ordered_on:'2026-12-12'},'2026-12-13').label,'Bestellt am 12.12.2026');
+assert.equal(recordWait({...start,ordered_on:'2026-12-12'},'2026-12-13'),null);
+assert.equal(recordWait({...start,ordered_on:'2026-11-27'},'2026-11-27'),null);
+assert.equal(recordWait({...start,order_status_closed:true},'2026-11-27'),null);
 assert.equal(recordStateLabel({...start,order_status_closed:true}),'Auftrag abgeschlossen');
 const rows=[{...start,id:'a',customer_name:'Zeller',commission:'AG-2026-11-0110',created:1},{...start,id:'b',customer_name:'Bär',commission:'AG-2026-11-0112',created:2},{...start,id:'c',customer_name:'Bär',commission:'AG-2026-11-0111',state:'active',accepted_at:null,created:3}];
 assert.deepEqual(selectRecords(rows).map(r=>r.id),['b','c','a']);
@@ -35,11 +37,11 @@ assert.deepEqual(selectRecords(rows,{query:'0112'}).map(r=>r.id),['b']);
 
 const now=Date.parse('2026-11-30T10:00:00Z'),today='2026-11-30';
 const opened={id:'open',customer_name:'Beispiel',commission:'AG-MUSTER',revision:1,state:'active',offer_date:'2026-11-20',offer_valid_until:'2026-12-20',offer_validity_basis:'agb_default',expires:Date.parse('2026-12-04T23:30:00Z')/1000,links:[{active:true}]};
-assert.equal(recordOfferValidity(opened,today).label,'Noch 20 Tage gültig');
+assert.equal(recordOfferValidity(opened,today).label,'Angebotsgültigkeit: noch 20 Tage');
 assert.match(recordOfferValidity(opened,today).detail,/30 Kalendertage/);
-assert.equal(recordOfferValidity(opened,'2026-12-19').label,'Noch 1 Tag gültig');
-assert.equal(recordOfferValidity(opened,'2026-12-20').label,'Angebot endet heute');
-assert.equal(recordOfferValidity(opened,'2026-12-21').label,'Angebot abgelaufen');
+assert.equal(recordOfferValidity(opened,'2026-12-19').label,'Angebotsgültigkeit: noch 1 Tag');
+assert.equal(recordOfferValidity(opened,'2026-12-20').label,'Angebotsgültigkeit: endet heute');
+assert.equal(recordOfferValidity(opened,'2026-12-21').label,'Angebotsgültigkeit: abgelaufen');
 assert.equal(recordOfferValidity({...opened,offer_valid_until:'2026-02-30'},today).kind,'unknown');
 assert.equal(recordOfferValidity({...opened,offer_valid_until:null},today).kind,'unknown');
 assert.equal(recordOfferValidity({...opened,state:'completed'},today),null);
@@ -57,25 +59,49 @@ assert.equal(recordLinkValidity({...opened,link_permanent:true},'2027-01-01',Dat
 assert.equal(recordLinkValidity({...opened,link_permanent:true,expires:null},today,now).label,'Link dauerhaft aktiv');
 assert.equal(recordLinkValidity({...opened,link_permanent:true,links:[{active:false}]},today,now).label,'Link nicht aktiv');
 assert.equal(recordLinkValidity({...opened,link_permanent:true,state:'revoked'},today,now),null);
-assert.equal(recordOfferValidity({...opened,offer_valid_until:'2026-12-25',acceptance_deadline:'2026-12-28'},'2026-12-26').label,'Noch 2 Tage gültig');
+assert.equal(recordOfferValidity({...opened,offer_valid_until:'2026-12-25',acceptance_deadline:'2026-12-28'},'2026-12-26').label,'Angebotsgültigkeit: noch 2 Tage');
 assert.deepEqual(selectRecords([opened,start],{sort:'deadline',today,now}).map(r=>r.id),['open',start.id]);
 assert.deepEqual(selectRecords([opened,start],{filter:'offer_soon',today:'2026-12-17',now}).map(r=>r.id),['open']);
 assert.deepEqual(selectRecords([opened,start],{filter:'offer_expired',today:'2026-12-21',now}).map(r=>r.id),['open']);
 
 // Exercise the right-hand badge and details against a small in-memory DOM.
 class Element {
- constructor(tag){this.tag=tag;this.dataset={};this.children=[];this.hidden=false;this.textContent='';}
+ constructor(tag,doc){this.tag=tag;this.ownerDocument=doc;this.dataset={};this.children=[];this.hidden=false;this.textContent='';}
  append(...elements){this.children.push(...elements);}
  prepend(...elements){this.children.unshift(...elements);}
+ replaceChildren(...elements){this.children=elements;}
  querySelectorAll(selector){const key=selector.slice(6,-1).replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase());return this.children.flatMap(child=>[...(key in child.dataset?[child]:[]),...child.querySelectorAll(selector)]);}
 }
-const doc={createElement:tag=>new Element(tag)},row=makeRecordRow(doc,opened,doc.createElement('article'));
+const doc={createElement:tag=>new Element(tag,doc)},row=makeRecordRow(doc,opened,doc.createElement('article'));
 updateWaitLabels(row,[opened],today,now);
-assert.equal(row.querySelectorAll('[data-wait-record]')[0].textContent,'Noch 20 Tage gültig');
+assert.equal(row.querySelectorAll('[data-wait-record]')[0].textContent,'Angebotsgültigkeit: noch 20 Tage');
 assert.equal(row.querySelectorAll('[data-link-record]')[0].textContent,'Link: noch 5 Tage');
 assert.equal(row.querySelectorAll('[data-offer-detail]')[0].hidden,false);
 assert.equal(row.querySelectorAll('[data-link-detail]')[0].hidden,false);
 updateWaitLabels(row,[opened],'2026-12-21',Date.parse('2026-12-21T12:00:00Z'));
 assert.equal(row.querySelectorAll('[data-wait-record]')[0].dataset.waitKind,'offer_expired');
 assert.equal(row.querySelectorAll('[data-link-record]')[0].textContent,'Link abgelaufen');
+const withBills={...start,invoice_deadlines:[
+ {kind:'advance',name:'Anzahlung.pdf',due_date:'2026-12-08',paid:true},
+ {kind:'final',name:'Schluss.pdf',due_date:'2026-12-14',paid:false},
+ {kind:'interim',name:'Abschlag.pdf',due_date:'2026-11-28',paid:false},
+]};
+assert.deepEqual(recordPaymentDeadlines(withBills,today).map(p=>p.kind),['payment_elapsed','payment_waiting']);
+assert.equal(recordPaymentDeadlines(withBills,today)[1].label,'Zahlungsfrist: Schlussrechnung · Fällig in 14 Tagen');
+assert.equal(recordPaymentDeadlines({...withBills,ordered_on:today},today).length,2);
+assert.equal(recordPaymentDeadlines({...withBills,order_status_closed:true},today).length,0);
+assert.equal(selectRecords([withBills],{filter:'payment_elapsed',today}).length,1);
+assert.equal(selectRecords([withBills],{filter:'waiting',today}).length,1);
+assert.equal(selectRecords([{...withBills,ordered_on:today}],{filter:'waiting',today}).length,0);
+const signedRow=makeRecordRow(doc,withBills,doc.createElement('article'));
+updateWaitLabels(signedRow,[withBills],today);
+assert.equal(signedRow.querySelectorAll('[data-wait-record]')[0].hidden,false);
+assert.equal(signedRow.querySelectorAll('[data-payment-record]')[0].children.length,2);
+updateWaitLabels(signedRow,[{...withBills,ordered_on:today}],today);
+assert.equal(signedRow.querySelectorAll('[data-wait-record]')[0].hidden,true);
+assert.equal(signedRow.querySelectorAll('[data-wait-panel]')[0].hidden,true);
+assert.equal(signedRow.querySelectorAll('[data-payment-record]')[0].children.length,2);
+updateWaitLabels(signedRow,[withBills],today);
+assert.equal(signedRow.querySelectorAll('[data-wait-record]')[0].hidden,false);
+assert.equal(signedRow.querySelectorAll('[data-wait-panel]')[0].hidden,false);
 console.log('Record overview: calendar boundaries, local holidays, offer and link deadlines, rendered badges, sorting, searching and status filters passed.');

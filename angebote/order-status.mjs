@@ -1,5 +1,5 @@
 const LINK_TOKEN = /^[a-f0-9]{64}\.[a-f0-9]{64}$/;
-const INVOICE_LABELS = {
+export const INVOICE_LABELS = {
   advance: 'Vorauszahlungsrechnung',
   interim: 'Zwischenrechnung',
   invoice: 'Rechnung',
@@ -172,10 +172,10 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
     for (const file of view.files) {
       const audience = file.audience === 'insurer' ? 'Versicherung' : 'Kunde';
       const label = INVOICE_LABELS[file.kind] + ' · ' + file.name + ' · ' + audience;
-      const item = appendText($('files'), 'li', label + (file.due_date ? ' · Fällig am ' + formatDate(file.due_date) : ''));
+      const item = appendText($('files'), 'li', label + (file.due_date ? ' · Fällig am ' + formatDate(file.due_date) : '') + (file.paid ? ' · Zahlung eingegangen' : ''));
       if (!view.active) continue;
       const details = appendText(item, 'details', '', 'invoice-due-edit');
-      appendText(details, 'summary', file.due_date ? 'Fälligkeit bearbeiten' : 'Fälligkeit eintragen');
+      appendText(details, 'summary', file.kind === 'advance' ? (file.due_date ? 'Fälligkeit bearbeiten' : 'Fälligkeit eintragen') : 'Fälligkeit und Zahlung bearbeiten');
       const form = appendText(details, 'form', '');
       const dueLabel = appendText(form, 'label', 'Fällig am');
       const input = appendText(dueLabel, 'input', '');
@@ -183,7 +183,15 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
       input.autocomplete = 'off';
       const savedDueDate = file.due_date || '';
       input.value = savedDueDate && input.type !== 'date' ? formatDate(savedDueDate) : savedDueDate;
-      const save = appendText(form, 'button', 'Fälligkeit speichern', 'secondary');
+      let paid;
+      if (file.kind !== 'advance') {
+        const label = appendText(form, 'label', '', 'check');
+        paid = appendText(label, 'input', '');
+        paid.type = 'checkbox';
+        paid.checked = file.paid === true;
+        appendText(label, 'span', 'Zahlung eingegangen');
+      }
+      const save = appendText(form, 'button', 'Speichern', 'secondary');
       save.type = 'submit';
       form.onsubmit = event => {
         event.preventDefault();
@@ -196,7 +204,8 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
         }
         run('order-status-invoice-due', {
           id: record.id, file_id: file.id, due_date: dueDate, previous_due_date: savedDueDate,
-        }, 'Fälligkeit gespeichert.', fileFeedback);
+          ...(paid ? {paid: paid.checked, previous_paid: file.paid === true} : {}),
+        }, 'Fälligkeit und Zahlung gespeichert.', fileFeedback);
       };
     }
     $('invoice-heading').hidden = !view.files.length;
@@ -495,8 +504,8 @@ function showOrderStatusPage() {
         }
         const body = appendText(button, 'span', INVOICE_LABELS[file.kind] + ' herunterladen', 'invoice-download-body');
         appendText(body, 'small', file.name);
-        if (file.kind === 'advance' && state.schedule?.advance_received) {
-          appendText(body, 'strong', 'Vorauszahlung eingegangen', 'invoice-status received');
+        if (file.paid || (file.kind === 'advance' && state.schedule?.advance_received)) {
+          appendText(body, 'strong', file.kind === 'advance' ? 'Vorauszahlung eingegangen' : 'Zahlung eingegangen', 'invoice-status received');
         } else if (file.due_date) {
           const dueClass = file.due_date <= today ? 'due-now' : 'upcoming';
           appendText(body, 'strong', invoiceDueText(file.due_date, today), 'invoice-status ' + dueClass);

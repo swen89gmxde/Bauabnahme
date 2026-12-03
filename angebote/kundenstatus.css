@@ -130,3 +130,22 @@
 .record-mail-sent { display: inline-block; border-radius: 6px; padding: 3px 8px; color: #145740; background: #e4f3ea; font-size: 13px; font-weight: 700; }
 #signing-copy-choice label { font-size: 16px; }
 .contract-downloads { display: flex; flex-wrap: wrap; gap: 8px; }
+.record-deadlines { max-width: 290px; }
+.record-payment-list { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 100%; }
+.record-payment-days {
+  border-radius: 8px;
+  background: #e9f1f5;
+  color: #234c60;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 5px 8px;
+  text-align: right;
+}
+.record-payment-days[data-wait-kind="payment_today"] { color: #704100; background: #fff0d4; }
+.record-payment-days[data-wait-kind="payment_elapsed"] { color: #8b291c; background: #fdebe6; }
+.record-payment-days[data-wait-kind="unknown"] { color: #334653; background: #edf1f3; }
+@media (max-width: 480px) {
+  .record-deadlines { max-width: 100%; }
+  .record-payment-list { align-items: flex-start; }
+  .record-payment-days { text-align: left; }
+}

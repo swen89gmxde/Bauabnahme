@@ -187,6 +187,7 @@ function recordOverviewFields(array $record): array {
         'archive_test' => !empty($record['archive_test']),
         'minimum_wait_days' => $knownAgb ? 14 : null,
         'ordered_on' => $status['schedule']['ordered_on'] ?? '',
+        'invoice_deadlines' => orderStatusFiles($status),
         'customer_mail_sent' => empty($record['archive_test']) && (!empty($record['offer_email_sent_at'])
             || ($record['customer_copy']['state'] ?? '') === 'submitted'),
         'order_status_closed' => !empty($status['closed_at']),
@@ -203,7 +204,11 @@ function orderStatusFiles(array $status, ?string $audience = null): array {
     $files = [];
     foreach ($status['files'] ?? [] as $file) {
         if ($audience !== null && $file['audience'] !== $audience) continue;
-        $files[] = array_intersect_key($file, array_flip(['id','name','kind','audience','uploaded_at','due_date']));
+        $files[] = array_intersect_key($file, array_flip(['id','name','kind','audience','uploaded_at','due_date'])) + [
+            'paid' => $file['kind'] === 'advance'
+                ? ($status['schedule']['advance_received'] ?? false) === true
+                : ($file['paid'] ?? false) === true,
+        ];
     }
     return array_reverse($files);
 }
@@ -360,11 +365,21 @@ function updateOrderInvoiceDueDate(array $record, array $status, array $input): 
     foreach ($status['files'] as $index => $file) {
         if ($file['id'] !== $fileId) continue;
         $previous = $file['due_date'] ?? '';
-        if ($previous === $dueDate) return $status;
-        if (($input['previous_due_date'] ?? null) !== $previous) {
+        $previousPaid = ($file['paid'] ?? false) === true;
+        $paid = $previousPaid;
+        if (array_key_exists('paid', $input)) {
+            if ($file['kind'] === 'advance' || !is_bool($input['paid']))
+                abortPortal('Bitte einen gültigen Zahlungseingang angeben.');
+            $paid = $input['paid'];
+            if ($previousPaid !== $paid && ($input['previous_paid'] ?? null) !== $previousPaid)
+                abortPortal('Der Zahlungseingang wurde bereits geändert. Bitte den Auftragsstatus erneut öffnen.', 409);
+        }
+        if ($previous === $dueDate && $previousPaid === $paid) return $status;
+        if ($previous !== $dueDate && ($input['previous_due_date'] ?? null) !== $previous) {
             abortPortal('Die Fälligkeit wurde bereits geändert. Bitte den Auftragsstatus erneut öffnen.', 409);
         }
         $status['files'][$index]['due_date'] = $dueDate;
+        if ($previousPaid !== $paid) $status['files'][$index]['paid'] = $paid;
         return saveOrderStatusChange($record['id'], $status);
     }
     abortPortal('Diese Rechnung ist hier nicht verfügbar.', 404);

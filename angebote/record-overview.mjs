@@ -1,4 +1,4 @@
-import {berlinCalendarDate} from './order-status.mjs?v=20261118-kalender-1';
+import {berlinCalendarDate, invoiceDueText, INVOICE_LABELS} from './order-status.mjs?v=20261203-fristen';
 
 const DAY = 86400000;
 const names = {trashed:'Papierkorb',insurance_pending:'Versichererzusage ausstehend',active:'Angebot offen',completed:'Unterschrieben',archive_pending:'Unterschrieben · Archivierung ausstehend',revoked:'Gesperrt',replaced:'Ersetzt'};
@@ -21,18 +21,17 @@ function nonWorkingDay(ms){
 }
 
 export function recordWait(record,today=berlinCalendarDate()){
- if(record.archive_test||record.state==='trashed')return null;
- if(!record.accepted_at)return ['completed','archive_pending'].includes(record.state)?{kind:'unknown',label:'Annahmedatum prüfen',detail:'Für diese ältere Freigabe ist kein eindeutiger Zeitpunkt der Kundenannahme gespeichert. Bitte die Unterlagen prüfen.'}:null;
- if(record.minimum_wait_days!==14)return {kind:'unknown',label:'AGB-Wartezeit prüfen',detail:'Für diese Freigabe ist noch keine geprüfte Mindestwartezeit hinterlegt. Bitte den vereinbarten AGB-Stand prüfen.'};
+ if(record.archive_test||record.state==='trashed'||record.order_status_closed||calendarDay(record.ordered_on))return null;
+ if(!record.accepted_at)return ['completed','archive_pending'].includes(record.state)?{kind:'unknown',label:'Bestellwartezeit: Annahmedatum prüfen',detail:'Für diese ältere Freigabe ist kein eindeutiger Zeitpunkt der Kundenannahme gespeichert. Bitte die Unterlagen prüfen.'}:null;
+ if(record.minimum_wait_days!==14)return {kind:'unknown',label:'Bestellwartezeit: AGB prüfen',detail:'Für diese Freigabe ist noch keine geprüfte Mindestwartezeit hinterlegt. Bitte den vereinbarten AGB-Stand prüfen.'};
  const accepted=new Date(record.accepted_at);
- if(!Number.isFinite(accepted.getTime()))return {kind:'unknown',label:'Annahmedatum prüfen',detail:'Der Zeitpunkt des Vertragsschlusses ist nicht eindeutig gespeichert.'};
+ if(!Number.isFinite(accepted.getTime()))return {kind:'unknown',label:'Bestellwartezeit: Annahmedatum prüfen',detail:'Der Zeitpunkt des Vertragsschlusses ist nicht eindeutig gespeichert.'};
  const start=berlinCalendarDate(accepted);let end=asDay(start)+14*DAY;
  while(nonWorkingDay(end))end+=DAY;
  const endDate=iso(end),earliest=iso(end+DAY),remaining=(end-asDay(today))/DAY;
  const detail=`Annahme: ${dateText(start)} · Wartezeit bis einschließlich ${dateText(endDate)} · zeitlich frühestens ab ${dateText(earliest)}. Feiertagskalender: Steinbach am Wald.`;
- if(record.ordered_on)return {kind:'ordered',label:'Bestellt am '+dateText(record.ordered_on),detail,endDate,remaining};
- if(remaining<0)return {kind:'elapsed',label:'Wartezeit abgelaufen',detail,endDate,remaining};
- return {kind:'waiting',label:remaining===0?'Wartezeit endet heute':`Noch ${remaining} ${remaining===1?'Tag':'Tage'} Wartezeit`,detail,endDate,remaining};
+ if(remaining<0)return {kind:'elapsed',label:'Bestellwartezeit (AGB): abgelaufen',detail,endDate,remaining};
+ return {kind:'waiting',label:remaining===0?'Bestellwartezeit (AGB): endet heute':`Bestellwartezeit (AGB): noch ${remaining} ${remaining===1?'Tag':'Tage'}`,detail,endDate,remaining};
 }
 
 const isOpenOffer=record=>!record.archive_test&&['active','insurance_pending'].includes(record.state)&&!record.accepted_at;
@@ -48,7 +47,19 @@ export function recordOfferValidity(record,today=berlinCalendarDate()){
  const remaining=(asDay(endDate)-asDay(today))/DAY;
  const basis=record.offer_validity_basis==='pdf_date'?'Datum aus der Angebots-PDF':record.offer_validity_basis==='pdf_days'?'Angegebene Dauer aus der Angebots-PDF':'AGB-Richtwert: 30 Kalendertage ab Angebotsdatum';
  const detail=`${calendarDay(record.offer_date)?'Angebotsdatum: '+dateText(record.offer_date)+' · ':''}Angebotsgültigkeit bis ${dateText(declared)} (${basis}).${endDate!==declared?' Portal-Annahmefrist bis '+dateText(endDate)+' (nächster Werktag am Betriebsort).':''} Maßgeblich sind das Originalangebot und gegebenenfalls abweichende Vereinbarungen.`;
- return {kind:remaining<0?'offer_expired':remaining<=7?'offer_soon':'offer_valid',label:remaining<0?'Angebot abgelaufen':remaining===0?'Angebot endet heute':`Noch ${remaining} ${remaining===1?'Tag':'Tage'} gültig`,detail,endDate,remaining};
+ return {kind:remaining<0?'offer_expired':remaining<=7?'offer_soon':'offer_valid',label:remaining<0?'Angebotsgültigkeit: abgelaufen':remaining===0?'Angebotsgültigkeit: endet heute':`Angebotsgültigkeit: noch ${remaining} ${remaining===1?'Tag':'Tage'}`,detail,endDate,remaining};
+}
+
+export function recordPaymentDeadlines(record,today=berlinCalendarDate()){
+ if(record.state!=='completed'||record.archive_test||record.order_status_closed)return [];
+ return (record.invoice_deadlines||[]).filter(file=>!file.paid).map(file=>{
+  const label=INVOICE_LABELS[file.kind]||'Rechnung';
+  const name=label+(file.audience==='insurer'?' (Versicherung)':'');
+  if(!calendarDay(file.due_date))return {kind:'unknown',name,file:file.name,label:'Zahlungsfrist: '+name+' · Datum fehlt'};
+  const remaining=(asDay(file.due_date)-asDay(today))/DAY;
+  return {kind:remaining<0?'payment_elapsed':remaining===0?'payment_today':'payment_waiting',
+   name,file:file.name,endDate:file.due_date,remaining,label:'Zahlungsfrist: '+name+' · '+invoiceDueText(file.due_date,today)};
+ }).sort((a,b)=>compare(a.endDate||'9999-99-99',b.endDate||'9999-99-99'));
 }
 
 export function recordLinkValidity(record,today=berlinCalendarDate(),now=Date.now()){
@@ -80,6 +91,8 @@ export function selectRecords(records,{query='',filter='all',sort='customer',tod
   if(filter==='signed')return !!r.accepted_at&&!r.archive_test;
   if(filter==='waiting')return wait?.kind==='waiting'&&!r.order_status_closed;
   if(filter==='elapsed')return wait?.kind==='elapsed'&&!r.order_status_closed;
+  if(filter==='payment_waiting')return recordPaymentDeadlines(r,today).some(p=>['payment_waiting','payment_today'].includes(p.kind));
+  if(filter==='payment_elapsed')return recordPaymentDeadlines(r,today).some(p=>p.kind==='payment_elapsed');
   if(filter==='offer_expired')return recordOfferValidity(r,today)?.kind==='offer_expired';
   if(filter==='offer_soon')return recordOfferValidity(r,today)?.kind==='offer_soon';
   if(filter==='closed')return r.order_status_closed||['revoked','replaced'].includes(r.state);
@@ -90,7 +103,7 @@ export function selectRecords(records,{query='',filter='all',sort='customer',tod
   if(sort==='newest')return latest(a,b);
   if(sort==='commission')return compare(b.commission,a.commission)||latest(a,b);
   if(sort==='deadline'){
-   const deadline=r=>{const wait=recordWait(r,today);if(wait?.kind==='waiting')return wait.endDate;const offer=recordOfferValidity(r,today),link=recordLinkValidity(r,today,now);return [offer?.endDate,link?.endDate].filter(Boolean).sort()[0]||'9999-99-99';};
+   const deadline=r=>{const wait=recordWait(r,today),offer=recordOfferValidity(r,today),link=recordLinkValidity(r,today,now);return [wait?.kind==='waiting'?wait.endDate:null,offer?.endDate,link?.endDate,...recordPaymentDeadlines(r,today).map(p=>p.endDate)].filter(Boolean).sort()[0]||'9999-99-99';};
    const ad=deadline(a),bd=deadline(b);
    return compare(ad,bd)||latest(a,b);
   }
@@ -107,6 +120,20 @@ export function updateWaitLabels(root,records,today=berlinCalendarDate(),now=Dat
  for(const span of root.querySelectorAll('[data-wait-detail]')){
   const record=byId.get(span.dataset.waitDetail),wait=record&&recordWait(record,today);
   span.hidden=!wait;if(wait)span.textContent=wait.detail;
+ }
+ for(const panel of root.querySelectorAll('[data-wait-panel]')){
+  const record=byId.get(panel.dataset.waitPanel);
+  panel.hidden=!record||!recordWait(record,today);
+ }
+ for(const container of root.querySelectorAll('[data-payment-record]')){
+  const record=byId.get(container.dataset.paymentRecord),payments=record?recordPaymentDeadlines(record,today):[];
+  container.replaceChildren(...payments.map(payment=>{
+   const badge=container.ownerDocument.createElement('span');
+   badge.className='record-payment-days';badge.dataset.waitKind=payment.kind;badge.textContent=payment.label;
+   badge.title=payment.file+(payment.endDate?' · Fällig am '+dateText(payment.endDate):'');
+   return badge;
+  }));
+  container.hidden=!payments.length;
  }
  for(const span of root.querySelectorAll('[data-offer-detail]')){
   const record=byId.get(span.dataset.offerDetail),validity=record&&recordOfferValidity(record,today);
@@ -127,14 +154,15 @@ export function makeRecordRow(document,record,card){
  const summary=document.createElement('summary'),identity=document.createElement('span'),customer=document.createElement('strong'),commission=document.createElement('span'),status=document.createElement('span'),badges=document.createElement('span'),wait=document.createElement('span'),link=document.createElement('span');
  identity.className='record-identity';customer.textContent=record.customer_name;commission.className='record-commission';commission.textContent=record.commission+' · Freigabe '+record.revision;identity.append(customer,commission);
  status.className='record-status';status.textContent=recordStateLabel(record);wait.className='record-wait';wait.dataset.waitRecord=record.id;wait.hidden=true;
- badges.className='record-deadlines';link.className='record-link-days';link.dataset.linkRecord=record.id;link.hidden=true;badges.append(wait,link);
+ const payments=document.createElement('span');payments.className='record-payment-list';payments.dataset.paymentRecord=record.id;payments.hidden=true;
+ badges.className='record-deadlines';link.className='record-link-days';link.dataset.linkRecord=record.id;link.hidden=true;badges.append(wait,payments,link);
  if(record.customer_mail_sent){
   const mail=document.createElement('span');mail.className='record-mail-sent';
   mail.textContent='Per Mail gesendet';badges.append(mail);
  }
  summary.append(identity,status,badges);row.append(summary,card);
- if(recordWait(record)){
-  const section=document.createElement('section');section.className='record-wait-panel';const title=document.createElement('strong'),detail=document.createElement('p'),note=document.createElement('p');title.textContent='Bestellwartezeit gemäß AGB';detail.dataset.waitDetail=record.id;note.className='hint';note.textContent='Vor der Bestellung zusätzlich prüfen: erforderliche Vorauszahlung eingegangen, technische Klärung, gegebenenfalls ordnungsgemäß begonnene gesetzliche Widerrufsfrist abgelaufen, kein rechtzeitig erklärter Widerruf und keine abweichende Vereinbarung.';section.append(title,detail,note);card.prepend(section);
+ if(['completed','archive_pending'].includes(record.state)&&!record.archive_test){
+  const section=document.createElement('section');section.className='record-wait-panel';section.dataset.waitPanel=record.id;section.hidden=!recordWait(record);const title=document.createElement('strong'),detail=document.createElement('p'),note=document.createElement('p');title.textContent='Bestellwartezeit gemäß AGB';detail.dataset.waitDetail=record.id;note.className='hint';note.textContent='Vor der Bestellung zusätzlich prüfen: erforderliche Vorauszahlung eingegangen, technische Klärung, gegebenenfalls ordnungsgemäß begonnene gesetzliche Widerrufsfrist abgelaufen, kein rechtzeitig erklärter Widerruf und keine abweichende Vereinbarung.';section.append(title,detail,note);card.prepend(section);
  }
  if(recordOfferValidity(record)){
   const section=document.createElement('section');section.className='record-wait-panel';const title=document.createElement('strong'),detail=document.createElement('p'),linkDetail=document.createElement('p');title.textContent='Angebotsgültigkeit und Kundenlink';detail.dataset.offerDetail=record.id;linkDetail.dataset.linkDetail=record.id;section.append(title,detail,linkDetail);card.prepend(section);

@@ -25,7 +25,7 @@ function sampleRecord(label, { insurance = false, test = false, state = 'complet
   const id = sha(label);
   const scope = sha('scope' + label);
   const record = {
-    id, scope, state, archive_provider: provider, archive_mode: 'signed_pdf_only',
+    id, scope, state, created: 1, revision: 1, expires: null, archive_provider: provider, archive_mode: 'signed_pdf_only',
     title: 'Musterangebot ' + label, customer_id: label, customer_name: 'Muster ' + label,
     commission: label, filename: 'angebot.pdf', sha256: sha(pdf), attachments: [],
     completion: { sha256: sha(pdf) },
@@ -33,7 +33,7 @@ function sampleRecord(label, { insurance = false, test = false, state = 'complet
     archive_test: test,
   };
   if (insurance) {
-    record.insurance = { state: 'accepted', receipt: { claim_number: 'MUSTER-SCHADEN-17' } };
+    record.insurance = { state: 'accepted', definition: { version: 1 }, receipt: { claim_number: 'MUSTER-SCHADEN-17' } };
   }
   fs.mkdirSync(recordPath(id), { recursive: true });
   fs.writeFileSync(path.join(recordPath(id), 'record.json'), JSON.stringify(record));
@@ -162,6 +162,7 @@ try {
   assert.match(orderStatusMessage(first, 'customer', origin + '/angebote/'), /14\.12\.2026 um 08:30 Uhr/);
   assert.equal((await statusView(customer)).files[0].kind, 'advance');
   assert.equal((await statusView(customer)).files[0].due_date, '2026-11-29');
+  assert.equal((await statusView(customer)).files[0].paid, true);
   assert.equal(sha((await download(customer, advance)).bytes), sha(pdf));
   await download(insuranceCustomer, advance, 404);
   const duplicate = json(await expect(owner, 'order-status-invoice', 201, pdfUpload(normal.id, 'customer', 'advance')));
@@ -179,6 +180,19 @@ try {
   await expect(owner, 'order-status-invoice-due', 200, { body: due(normal.id, xmlFile.id, '2026-12-15', '') });
   await expect(owner, 'order-status-invoice-due', 409, { body: due(normal.id, xmlFile.id, '2026-12-16', '') });
   assert.equal((await statusView(customer)).files.find(file => file.id === xmlFile.id).due_date, '2026-12-15');
+  const payment = {...due(normal.id, xmlFile.id, '2026-12-15', '2026-12-15'), paid:true, previous_paid:false};
+  await expect(guest, 'order-status-invoice-due', 401, { body: payment });
+  await expect(owner, 'order-status-invoice-due', 400, { body:{...payment,paid:'true'} });
+  await expect(owner, 'order-status-invoice-due', 200, { body: payment });
+  assert.equal((await statusView(customer)).files.find(file => file.id === xmlFile.id).paid,true);
+  const overviewResult=await expect(owner,'list',200);
+  assert.ok(overviewResult.text.startsWith('{'),overviewResult.text.slice(0,1000));
+  const overview=json(overviewResult).records.find(record=>record.id===normal.id);
+  assert.equal(overview.ordered_on,'2026-11-23');
+  assert.equal(overview.invoice_deadlines.find(file=>file.id===xmlFile.id).paid,true);
+  assert.equal(overview.invoice_deadlines.find(file=>file.id===advance).paid,true);
+  await expect(owner, 'order-status-invoice-due', 409, { body:{...payment,paid:false} });
+  await expect(owner, 'order-status-invoice-due', 200, { body:{...payment,paid:false,previous_paid:true} });
   await expect(owner, 'order-status-invoice-due', 200, { body: due(normal.id, xmlFile.id, '', '2026-12-15') });
   assert.equal((await statusView(customer)).files.find(file => file.id === xmlFile.id).due_date, '');
   assert.equal((await download(customer, xmlFile.id)).text, xml);
