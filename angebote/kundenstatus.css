@@ -150,6 +150,10 @@
   .record-payment-days { text-align: left; }
 }
 .owner-workspaces { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.owner-kicker { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; margin: 0 0 9px; }
+.owner-kicker .eyebrow { margin: 0; }
+.owner-kicker #change-password { margin-left: auto; font-size: 13px; font-weight: 400; line-height: 1.4; padding: 8px 0; color: #4a6368; text-underline-offset: 3px; white-space: nowrap; }
+.owner-kicker #change-password:hover { color: #12363e; }
 .montage-planning .record-list-toolbar p { margin: 0; }
 .kundenstatus .montage-week h2 {
   font-size: 16px;

@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="style.css?v=20261130-gueltigkeit-1">
 <script defer src="vendor/pdf-lib.min.js"></script><script defer src="vendor/signature_pad.umd.min.js"></script>
 <script type="module" src="app.mjs?v=20261203-montageplanung"></script>
-<link rel="stylesheet" href="kundenstatus.css?v=20261203-montageplanung">
+<link rel="stylesheet" href="kundenstatus.css?v=20261203-passwortlink">
 <link rel="stylesheet" href="ablauf.css?v=20261202-kompakt">
 </head>
 <body class="kundenstatus angebotsportal">
@@ -101,13 +101,12 @@
 </section>
 </div>
 <section id="owner" class="card" hidden>
-<p class="eyebrow">Verwaltung · nur für Sichtwerk</p><h1 id="owner-heading">Angebot vorbereiten</h1><p id="owner-intro">Lexware-PDF auswählen, Unterschriftsstelle prüfen und einen Kundenlink erstellen.</p>
+<div class="owner-kicker"><p class="eyebrow">Verwaltung · nur für Sichtwerk</p><a id="change-password" href="server/password.php" hidden>Passwort ändern</a></div><h1 id="owner-heading">Angebot vorbereiten</h1><p id="owner-intro">Lexware-PDF auswählen, Unterschriftsstelle prüfen und einen Kundenlink erstellen.</p>
 <div id="server-note" class="notice" hidden>Testbetrieb: Die Vorbereitung und PDF-Erstellung funktionieren lokal. Echte Kundenlinks sind erst nach Einrichtung der geschützten STRATO-Ablage verfügbar.</div>
 <div id="login-area"><label for="password">Zugang für Sichtwerk</label><input id="password" type="password" autocomplete="current-password"><button id="login" class="primary wide">Anmelden</button></div>
 <div id="prepare-area" hidden>
 <nav id="owner-workspaces" class="owner-workspaces" aria-label="Sichtwerk Verwaltung" hidden><button id="open-preparation" type="button" class="primary" aria-pressed="true">Angebot vorbereiten</button><button id="open-records" type="button" class="secondary" aria-pressed="false">Alle Vorgänge</button><button id="open-montage-planning" type="button" class="secondary" aria-pressed="false">Montageplanung</button></nav>
 <div id="preparation-view">
-<a id="change-password" class="secondary wide" href="server/password.php" hidden>Passwort ändern</a>
 <section id="edit-offer-note" class="notice" hidden><h2>Vorgang bearbeiten</h2><p id="edit-offer-description"></p><button id="cancel-offer-edit" type="button" class="secondary">Bearbeitung abbrechen</button></section>
 <label for="pdf-file">1. Angebots-PDF aus Lexware auswählen</label><input id="pdf-file" type="file" accept="application/pdf,.pdf">
 <div id="current-offer-file" class="notice" hidden><b id="current-offer-name"></b><p>Zum Austauschen oben eine neue Angebots-PDF auswählen.</p><button id="remove-offer-file" type="button" class="secondary">Angebot aus Vorbereitung entfernen</button></div>
