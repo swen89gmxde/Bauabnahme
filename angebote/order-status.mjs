@@ -10,6 +10,11 @@ const DATE_FIELDS = {
   delivery_date: 'Liefertermin',
   installation_date: 'Montagetermin',
 };
+
+// The private planning choice never changes the customer's schedule or payment state.
+export function montagePlanningIncluded(schedule, mode='auto') {
+  return mode !== 'exclude' && (mode === 'include' || schedule?.advance_received === true);
+}
 const STATUS_REFRESH_INTERVAL = 15000;
 const CALENDAR_DAY_MS = 24 * 60 * 60 * 1000;
 const BERLIN_DATE = new Intl.DateTimeFormat('en-CA', {
@@ -176,6 +181,13 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
       scheduleEdited = false;
     }
     if (!keepDraft || scheduleUnchanged) scheduleRevision = view.revision;
+    const planningMode=view.planning_mode||'auto';
+    const deliveryKnown=Boolean(view.schedule.delivery_week||view.schedule.delivery_date);
+    const included=deliveryKnown&&montagePlanningIncluded(view.schedule,planningMode);
+    $('planning-state').textContent=!deliveryKnown?'Noch keine Lieferwoche oder Liefertermin gespeichert.':included?planningMode==='include'?'Manuell in Montageplanung übernommen.':'Automatisch in Montageplanung übernommen.':planningMode==='exclude'?'Manuell aus der Montageplanung entfernt.':view.insurance?'Versicherungsfall · manuelle Übernahme möglich.':'Vorauszahlung nicht eingegangen · manuelle Übernahme möglich.';
+    $('planning-toggle').textContent=included?'Aus Montageplanung entfernen':'Manuell in Montageplanung übernehmen';
+    $('planning-toggle').disabled=!deliveryKnown;
+    $('planning-auto').hidden=planningMode==='auto';
     $('files').replaceChildren();
     const deadlines = view.invoice_deadlines || view.files;
     for (const file of deadlines) {
@@ -325,6 +337,14 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
   $('copy-link').onclick = () => copyText('customer', false);
   $('copy-insurer-message').onclick = () => copyText('insurer', true);
   $('copy-insurer-link').onclick = () => copyText('insurer', false);
+
+  function changePlanning(mode) {
+    if(busy||!view?.active)return;
+    if(scheduleEdited){saveFeedback.textContent='Bitte zuerst die Änderungen im Auftragsstatus speichern.';fields.querySelector('button[type="submit"]').focus();return;}
+    run('order-status-planning',{id:record.id,revision:view.revision,mode},mode==='exclude'?'Aus Montageplanung entfernt. Kundentermine bleiben unverändert.':mode==='include'?'In Montageplanung übernommen.':'Automatische Übernahme nach Vorauszahlung wieder aktiviert.',$('planning-feedback'));
+  }
+  $('planning-toggle').onclick=()=>changePlanning(montagePlanningIncluded(view?.schedule,view?.planning_mode)?'exclude':'include');
+  $('planning-auto').onclick=()=>changePlanning('auto');
 
   fields.addEventListener('input', () => {
     scheduleEdited = true;

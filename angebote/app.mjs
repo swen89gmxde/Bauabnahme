@@ -1,8 +1,8 @@
 import {saveOfferWithRecovery} from './upload-recovery.mjs?v=20261126-links-2';
 import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261203-loeschfristen';
 import {mountRecordActions,workflowURL,customerTokenFromFragment} from './records.mjs?v=20261203-loeschfristen';
-import {mountOrderStatusEditor, mountCustomerOfferCopy, orderStatusURL} from './order-status.mjs?v=20261203-loeschfristen';
-import {mountMontagePlanning} from './montage-planning.mjs?v=20261203-montageplanung';
+import {mountOrderStatusEditor, mountCustomerOfferCopy, orderStatusURL} from './order-status.mjs?v=20261203-montagefreigabe';
+import {mountMontagePlanning} from './montage-planning.mjs?v=20261203-montagefreigabe';
 import {renderInsuranceSummary} from './insurance.mjs?v=20261110-eigenanteil-1';
 import {checkoutFromPDF} from './offer-checkout.mjs?v=20261109-versicherung-1';
 import {authorityDefinition,mountAuthority,authorityFromForm,authorityPayload,renderAuthoritySummary,authorityPage} from './authority.mjs?v=20261109-versicherung-1';

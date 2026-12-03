@@ -1,4 +1,4 @@
-import {enteredDate, enteredTime} from './order-status.mjs?v=20261203-montageplanung';
+import {enteredDate, enteredTime, montagePlanningIncluded} from './order-status.mjs?v=20261203-montagefreigabe';
 
 const DAY = 86400000;
 const compare = new Intl.Collator('de-DE', {numeric:true, sensitivity:'base'}).compare;
@@ -26,6 +26,8 @@ export function selectMontageEntries(records, {query='',filter='all'}={}) {
       return {record,schedule,week};
     }).filter(({record,schedule,week}) => {
       if (!/^[1-9]\d{3}-W(0[1-9]|[1-4]\d|5[0-3])$/.test(week || '')) return false;
+      const included=montagePlanningIncluded(schedule,record.order_planning_mode);
+      if (filter==='excluded'?included:!included) return false;
       if (filter === 'open' && schedule.installation_date) return false;
       if (filter === 'planned' && !schedule.installation_date) return false;
       return !search || [record.customer_name,record.commission].join(' ').toLocaleLowerCase('de-DE').includes(search);
@@ -49,11 +51,13 @@ export function mountMontagePlanning(root, api, loadRecords) {
     if (loading) return;
     const entries = selectMontageEntries(records, {query:$('search').value, filter:$('filter').value});
     const all = selectMontageEntries(records);
+    const excluded=selectMontageEntries(records,{filter:'excluded'});
     const open = all.filter(({schedule}) => !schedule.installation_date).length;
-    $('count').textContent = entries.length+' von '+all.length+' Aufträgen · '+open+' noch ungeplant';
+    const hidden=$('filter').value==='excluded';
+    $('count').textContent = hidden?entries.length+' von '+excluded.length+' nicht übernommenen Aufträgen':entries.length+' von '+all.length+' Aufträgen · '+open+' noch ungeplant · '+excluded.length+' nicht übernommen';
     list.replaceChildren();
     if (!entries.length) {
-      append(list, 'p', all.length ? 'Keine passenden Aufträge.' : 'Noch keine Lieferwochen oder Liefertermine erfasst.', 'notice');
+      append(list, 'p', (hidden?excluded.length:all.length) ? 'Keine passenden Aufträge.' : hidden?'Keine weiteren Aufträge mit Liefertermin verfügbar.':excluded.length?'Keine Aufträge freigegeben. Unter „Nicht in Montageplanung“ können Aufträge manuell übernommen werden.':'Noch keine freigegebenen Aufträge mit Lieferwoche oder Liefertermin.', 'notice');
       return;
     }
     let group, previousWeek;
@@ -69,10 +73,24 @@ export function mountMontagePlanning(root, api, loadRecords) {
       append(identity,'span',record.commission,'small muted');
       if (schedule.delivery_date) append(identity,'span','Liefertermin: '+formatDate(schedule.delivery_date),'small');
       if (schedule.delivery_week && schedule.delivery_week !== week) append(identity,'span','Voraussichtliche Lieferung: '+formatWeek(schedule.delivery_week),'small muted');
+      if(record.order_planning_mode==='include')append(identity,'span','Manuell übernommen','small muted');
+      if(hidden)append(identity,'span',record.order_planning_mode==='exclude'?'Manuell entfernt':'Vorauszahlung nicht eingegangen / ohne Vorkasse','small muted');
       const actions = append(row,'div','','montage-actions');
       const planned = Boolean(schedule.installation_date);
       const dateLabel = planned ? formatDate(schedule.installation_date)+(schedule.installation_time?' · '+schedule.installation_time+' Uhr':'') : 'Noch ungeplant';
       append(actions,'span',planned?'Montage: '+dateLabel:dateLabel,planned?'montage-planned':'montage-open');
+      const membership=append(actions,'button',hidden?'Manuell übernehmen':'Aus Planung entfernen',hidden?'secondary compact':'montage-membership');membership.type='button';
+      membership.onclick=async()=>{
+        if(saving||loading)return;
+        saving=true;membership.disabled=true;$('reload').disabled=true;
+        try{
+          const result=await api('order-status-planning',{method:'POST',body:{id:record.id,revision:record.order_schedule_revision,mode:hidden?'include':'exclude'}});
+          record.order_planning_mode=result.planning_mode;record.order_schedule=result.schedule;record.order_schedule_revision=result.revision;record.order_status_active=result.active;
+          feedback.textContent=hidden?record.customer_name+' in die Montageplanung übernommen.':record.customer_name+' aus der Montageplanung entfernt. Ein gespeicherter Kundentermin bleibt unverändert.';
+          render();
+        }catch(error){feedback.textContent=error.message;}finally{saving=false;membership.disabled=false;$('reload').disabled=false;}
+      };
+      if(hidden)continue;
       const toggle = append(actions,'button',planned?'Termin bearbeiten':'Montage planen','secondary compact');
       toggle.type = 'button';
       toggle.setAttribute('aria-expanded','false');
@@ -121,6 +139,7 @@ export function mountMontagePlanning(root, api, loadRecords) {
           record.order_schedule = result.schedule;
           record.order_schedule_revision = result.revision;
           record.order_status_active = result.active;
+          record.order_planning_mode = result.planning_mode;
           feedback.textContent = 'Montagetermin für '+record.customer_name+' gespeichert.';
           render();
         } catch (error) {

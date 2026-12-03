@@ -53,6 +53,12 @@ function emptyOrderSchedule(): array {
     ];
 }
 
+// Owner-only planning override. Historical records use payment-gated automation.
+function orderPlanningMode(array $status): string {
+    $mode=$status['planning_mode']??'auto';
+    return in_array($mode,['auto','include','exclude'],true)?$mode:'auto';
+}
+
 // Only called with the same scope and record locks that protect the archive.
 function initializeOrderStatus(array $record): array {
     $id = $record['id'];
@@ -189,6 +195,7 @@ function recordOverviewFields(array $record): array {
         'ordered_on' => $status['schedule']['ordered_on'] ?? '',
         'order_status_active' => !empty($status) && empty($status['closed_at']) && orderStatusCurrent($record),
         'order_schedule' => $status['schedule'] ?? emptyOrderSchedule(),
+        'order_planning_mode' => orderPlanningMode($status),
         'order_schedule_revision' => $status['revision'] ?? 0,
         'invoice_deadlines' => ownerInvoiceDeadlines($status),
         'customer_mail_sent' => empty($record['archive_test']) && (!empty($record['offer_email_sent_at'])
@@ -252,6 +259,7 @@ function ownerOrderStatusView(array $record, array $status): array {
         'cleanup_pending' => ($status['cleanup_pending'] ?? false) === true,
         'tokens' => $tokens,
         'schedule' => $status['schedule'] ?? emptyOrderSchedule(),
+        'planning_mode' => orderPlanningMode($status),
         'files' => orderStatusFiles($status),
         'invoice_deadlines' => ownerInvoiceDeadlines($status),
         'revision' => $status['revision'] ?? 0,
@@ -521,6 +529,14 @@ function handleOwnerOrderStatus(string $action, array $input, array $upload = []
     }
     if (($input['revision'] ?? null) !== $status['revision']) {
         abortPortal('Der Stand wurde bereits geändert. Bitte den Auftragsstatus erneut öffnen.', 409);
+    }
+    if ($action === 'order-status-planning') {
+        $mode=$input['mode']??null;
+        if(!in_array($mode,['auto','include','exclude'],true))abortPortal('Ungültige Montageplanungs-Auswahl.');
+        if($mode==='include'&&empty($status['schedule']['delivery_week'])&&empty($status['schedule']['delivery_date']))
+            abortPortal('Bitte zuerst die Lieferwoche oder den Liefertermin im Auftragsstatus speichern.');
+        if(orderPlanningMode($status)!==$mode){$status['planning_mode']=$mode;$status=saveOrderStatusChange($id,$status);}
+        return ownerOrderStatusView($record,$status);
     }
     if (!is_array($input['schedule'] ?? null)) abortPortal('Bitte gültige Terminangaben senden.');
     $schedule = parseOrderSchedule($input['schedule'], orderStatusHasInsurer($record));

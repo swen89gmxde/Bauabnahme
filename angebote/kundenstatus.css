@@ -182,6 +182,9 @@
 .montage-form { grid-column: 1/-1; border-top: 1px solid #d5e0dc; padding-top: 12px; }
 .montage-form label { margin-top: 0; }
 .montage-form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.montage-membership { font-size: 13px; font-weight: 400; min-height: 30px; padding: 5px 8px; background: transparent; color: #4a6368; text-decoration: underline; border: 0; }
+.montage-membership:hover { color: #12363e; }
+.order-planning-controls .order-status-actions { margin-top: 8px; }
 @media (max-width: 560px) {
   .owner-workspaces { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .owner-workspaces #open-montage-planning { grid-column: 1/-1; }

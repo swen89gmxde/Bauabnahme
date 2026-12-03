@@ -108,7 +108,7 @@ try {
   assert.equal(deliveryCalendarWeek('2027-01-01'),'2026-W53');
   assert.equal(deliveryCalendarWeek('2027-01-04'),'2027-W01');
   assert.equal(deliveryCalendarWeek('2026-02-30'),'');
-  const planningRecord=(id,name,order_schedule,fields={})=>({id,customer_name:name,commission:'AG-'+id,state:'completed',order_status_active:true,order_schedule,...fields});
+  const planningRecord=(id,name,order_schedule,fields={})=>({id,customer_name:name,commission:'AG-'+id,state:'completed',order_status_active:true,order_schedule:{advance_received:true,...order_schedule},...fields});
   const planning=[
     planningRecord('1','Zeller',{delivery_week:'2026-W50'}),
     planningRecord('2','Baier',{delivery_week:'2026-W50',installation_date:'2026-12-15'}),
@@ -118,12 +118,16 @@ try {
     planningRecord('6','Ohne Termin',{}),
     planningRecord('7','Test',{delivery_week:'2026-W49'},{archive_test:true}),
     planningRecord('8','Alt',{delivery_week:'2026-W49'},{order_status_active:false}),
-    planningRecord('9','Offen',{delivery_week:'2026-W49'},{state:'active'})
+    planningRecord('9','Offen',{delivery_week:'2026-W49'},{state:'active'}),
+    planningRecord('10','Ohne Vorkasse',{delivery_week:'2026-W50',advance_received:false}),
+    planningRecord('11','Entfernt',{delivery_week:'2026-W50'},{order_planning_mode:'exclude'})
   ];
   assert.deepEqual(selectMontageEntries(planning).map(e=>[e.record.id,e.week]),[['3','2026-W49'],['2','2026-W50'],['4','2026-W50'],['1','2026-W50']]);
   assert.deepEqual(selectMontageEntries(planning,{filter:'open'}).map(e=>e.record.id),['3','4','1']);
   assert.deepEqual(selectMontageEntries(planning,{filter:'planned'}).map(e=>e.record.id),['2']);
   assert.deepEqual(selectMontageEntries(planning,{query:'ag-4'}).map(e=>e.record.id),['4']);
+  assert.deepEqual(selectMontageEntries(planning,{filter:'excluded'}).map(e=>e.record.id),['11','10']);
+  assert.equal(selectMontageEntries([planningRecord('12','Versicherung',{delivery_week:'2026-W50',advance_received:false},{order_planning_mode:'include'})]).length,1);
   assert.equal(invoiceDueText('2026-03-30', berlinCalendarDate(new Date('2026-03-28T23:30:00Z'))), 'Fällig in 1 Tag');
   const lint = await php.run({ code: "<?php token_get_all(file_get_contents('" + web + "/server/order-status.php'), TOKEN_PARSE); echo 'OK';" });
   assert.equal(lint.text, 'OK', lint.errors);
@@ -186,6 +190,25 @@ try {
   assert.deepEqual((await statusView(customer)).schedule,rescheduled);
   await expect(owner,'order-status-save',409,{body:{id:normal.id,revision:planningEntry.record.order_schedule_revision,schedule}});
   first=json(await expect(owner,'order-status-save',200,{body:{id:normal.id,revision:first.revision,schedule}}));
+  const noAdvance={...schedule,advance_received:false};
+  const mode=(mode,revision=first.revision)=>({id:normal.id,revision,mode});
+  const listed=async filter=>selectMontageEntries(json(await expect(owner,'list',200)).records,{filter}).some(e=>e.record.id===normal.id);
+  first=json(await expect(owner,'order-status-save',200,{body:{id:normal.id,revision:first.revision,schedule:noAdvance}}));
+  assert.equal(await listed('all'),false);assert.equal(await listed('excluded'),true);
+  await expect(guest,'order-status-planning',401,{body:mode('include')});
+  await expect(owner,'order-status-planning',400,{body:mode('unknown')});
+  await expect(owner,'order-status-planning',409,{body:mode('include',first.revision-1)});
+  first=json(await expect(owner,'order-status-planning',200,{body:mode('include')}));
+  assert.equal(first.planning_mode,'include');assert.equal(await listed('all'),true);
+  assert.deepEqual((await statusView(customer)).schedule,noAdvance);
+  assert.equal((await statusView(customer)).planning_mode,undefined);
+  first=json(await expect(owner,'order-status-planning',200,{body:mode('exclude')}));
+  assert.equal(await listed('all'),false);assert.equal(await listed('excluded'),true);
+  first=json(await expect(owner,'order-status-save',200,{body:{id:normal.id,revision:first.revision,schedule}}));
+  assert.equal(first.planning_mode,'exclude');assert.equal(await listed('all'),false);
+  assert.deepEqual((await statusView(customer)).schedule,schedule);
+  first=json(await expect(owner,'order-status-planning',200,{body:mode('auto')}));
+  assert.equal(await listed('all'),true);
   await expect(owner, 'order-status-save', 409, { body: { id: normal.id, revision: first.revision - 1, schedule: {} } });
   await expect(owner, 'order-status-invoice', 400, pdfUpload(normal.id, 'insurer', 'final'));
   await expect(owner, 'order-status-invoice', 400, pdfUpload(normal.id, 'customer', 'final', Buffer.from('<html/>'), 'keine-rechnung.pdf'));
@@ -270,6 +293,11 @@ try {
   await expect(owner, 'order-status-invoice', 400, pdfUpload(insurance.id, 'insurer', 'advance'));
   second = json(await expect(owner, 'order-status-save', 200, { body: { id: insurance.id, revision: second.revision, schedule } }));
   assert.equal((await statusView(insuranceCustomer)).schedule.advance_received, false);
+  assert.equal(selectMontageEntries(json(await expect(owner,'list',200)).records).some(e=>e.record.id===insurance.id),false);
+  second=json(await expect(owner,'order-status-planning',200,{body:{id:insurance.id,revision:second.revision,mode:'include'}}));
+  assert.equal(selectMontageEntries(json(await expect(owner,'list',200)).records).some(e=>e.record.id===insurance.id),true);
+  assert.equal((await statusView(insuranceCustomer)).schedule.advance_received,false);
+  assert.equal((await statusView(insuranceCustomer)).planning_mode,undefined);
   second = json(await expect(owner, 'order-status-invoice', 201, pdfUpload(insurance.id, 'insurer', 'final', pdf, 'musterrechnung.pdf', '2026-12-20')));
   const insurer = second.tokens.insurer;
   const insuranceFile = second.files.find(file => file.audience === 'insurer').id;
