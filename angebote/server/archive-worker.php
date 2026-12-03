@@ -8,4 +8,4 @@ if(!$configFile||!is_file($configFile)){fwrite(STDERR,"Private Konfiguration üb
 $config=require $configFile;$dataDir=realpath($config['data_dir']??'');
 if(!$dataDir){fwrite(STDERR,"Private Datenablage fehlt.\n");exit(1);}
 umask(0077);
-echo json_encode(runArchiveQueue(),JSON_THROW_ON_ERROR)."\n";
+echo json_encode(runArchiveQueue()+['record_cleanup'=>runRecordCleanup()],JSON_THROW_ON_ERROR)."\n";

@@ -1,7 +1,7 @@
 import {saveOfferWithRecovery} from './upload-recovery.mjs?v=20261126-links-2';
-import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261203-mahnstatus';
-import {mountRecordActions,workflowURL,customerTokenFromFragment} from './records.mjs?v=20261126-links-2';
-import {mountOrderStatusEditor, mountCustomerOfferCopy, orderStatusURL} from './order-status.mjs?v=20261203-mahnstatus';
+import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261203-loeschfristen';
+import {mountRecordActions,workflowURL,customerTokenFromFragment} from './records.mjs?v=20261203-loeschfristen';
+import {mountOrderStatusEditor, mountCustomerOfferCopy, orderStatusURL} from './order-status.mjs?v=20261203-loeschfristen';
 import {mountMontagePlanning} from './montage-planning.mjs?v=20261203-montageplanung';
 import {renderInsuranceSummary} from './insurance.mjs?v=20261110-eigenanteil-1';
 import {checkoutFromPDF} from './offer-checkout.mjs?v=20261109-versicherung-1';
@@ -365,6 +365,8 @@ $('code-form').onsubmit=async e=>{e.preventDefault();const b=$('unlock-offer');b
 async function loadPreparationStatus(){const l=await api('legal'),ready=l.archive_provider==='strato'?l.archive_ready:l.drive_configured;$('archive-policy').textContent='Versicherungsablauf: Kundenangebot, Versichererzusage, Abtretung und sämtliche Anlagen werden dauerhaft geprüft auf STRATO archiviert. Andere neue Freigaben behalten die Ablage nur der unterschriebenen Angebots-PDF. Frühere Pakete bleiben unverändert.';$('notification-status').textContent=l.notification_enabled?'Benachrichtigung an '+l.notification_recipient+' nach bestätigter Archivierung.':'E-Mail-Benachrichtigung ist deaktiviert.';if($('drive-connect'))$('drive-connect').hidden=true;if($('change-password'))$('change-password').hidden=false;$('archive-test-admin').hidden=l.releases_enabled!==false;$('create-archive-test').disabled=!ready;$('archive-test-status').textContent=ready?'Bereit für einen unverbindlichen STRATO-Archivtest mit Musterunterlagen.':'Die geschützte Ablage ist noch nicht beschreibbar.';ownerCanPublish=ready&&l.releases_enabled!==false;$('publish-offer').disabled=!ownerCanPublish||!ownerFile;$('publish-offer').textContent=l.releases_enabled===false?'Kundenfreigaben nach dem Einrichtungstest':ready?'3. Kundenlink erstellen':'Kundenfreigaben nach Archiveinrichtung';$('archive-status').textContent=ready?'STRATO-Archiv bereit. Zugriff: Meine Vorgänge anzeigen → Unterschriebene PDF laden. Jeder Abschluss wird vor der Linksperre geprüft.':'Die geschützte STRATO-Ablage ist noch nicht verfügbar.';}
 let overviewRecords=[],overviewRows=new Map(),overviewLoad=0;
 async function loadOwnerRecords(trash=false,isCurrent=()=>true){
+ try{const cleanup=await api('record-cleanup',{method:'POST',body:{}});if(cleanup.failed)message('Die automatische Löschung konnte bei einzelnen Vorgängen nicht abgeschlossen werden. Bitte erneut aktualisieren.');}catch(error){message('Automatische Löschung konnte nicht geprüft werden: '+error.message);}
+ if(!isCurrent())return null;
  const records=[];
  let offset=0;
  do{
@@ -435,7 +437,7 @@ $('load-records').onclick=async()=>{
    }
    if(r.state==='archive_pending')button('Archivierung erneut versuchen',async()=>{const result=await api('archive-retry',{method:'POST',body:{id:r.id}});message(result.ok?'Archiv bestätigt. Kundenlink gesperrt.':'Unterschrift ist vorübergehend geschützt gespeichert. Archivierung steht noch aus.');$('load-records').click();},true);
    if(r.state==='active')button('Diesen Link sperren',async()=>{await api('revoke',{method:'POST',body:{id:r.id}});$('load-records').click();});
-   mountOrderStatusEditor(card,r,api,data=>{r.ordered_on=data.schedule?.ordered_on||'';r.invoice_deadlines=data.invoice_deadlines||data.files||[];r.order_status_closed=!!data.closed;const row=overviewRows.get(r.id);if(row){row.querySelector('.record-status').textContent=recordStateLabel(r);renderRecordOverview();}});
+   mountOrderStatusEditor(card,r,api,data=>{const newlyClosed=!r.order_status_closed&&data.closed;r.ordered_on=data.schedule?.ordered_on||'';r.invoice_deadlines=data.invoice_deadlines||data.files||[];r.order_status_closed=!!data.closed;r.deletion=data.deletion||null;const row=overviewRows.get(r.id);if(row){row.querySelector('.record-status').textContent=recordStateLabel(r);renderRecordOverview();}if(newlyClosed)$('load-records').click();});
    addRow(r,card);
   }
   renderRecordOverview();

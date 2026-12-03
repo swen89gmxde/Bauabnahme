@@ -42,8 +42,13 @@ export function customerTokenFromFragment(hash) {
 // Owner-only controls. Creating controls never mutates a record.
 export function mountRecordActions(card,record,{api,reload,message,showLink,edit,document}){
  const button=(label,action,danger=false)=>{const b=document.createElement('button');b.type='button';b.className='secondary'+(danger?' danger':'');b.textContent=label;b.onclick=async()=>{b.disabled=true;try{await action();}catch(e){message(e.message);}finally{b.disabled=false;}};card.append(b);};
+ const retentionControls=()=>{
+  if(record.deletion){const note=document.createElement('p');note.className='hint';note.textContent='Automatische Löschung vorgemerkt ab '+new Intl.DateTimeFormat('de-DE',{dateStyle:'medium',timeZone:'Europe/Berlin'}).format(new Date(record.deletion.due_at*1000))+'.';card.append(note);button('Automatische Löschung aussetzen',async()=>{await api('record-retention',{method:'POST',body:{id:record.id,confirmed:true,enabled:false}});message('Automatische Löschung ausgesetzt.');reload();});}
+  else button('Automatische Löschung freigeben',()=>confirmRemoval(record,'retention',{api,reload,message,document}));
+ };
  if(record.state==='trashed'){
-  const p=document.createElement('p');p.className='hint';p.textContent='Im Papierkorb. Die Dateien bleiben geschützt erhalten; öffentliche Zugänge sind gesperrt.';card.append(p);
+  const p=document.createElement('p');p.className='hint';p.textContent='Im Papierkorb. Die Dateien bleiben bis zur Löschung geschützt; öffentliche Zugänge sind gesperrt.';card.append(p);
+  retentionControls();
   button('Vorgang wiederherstellen',async()=>{await api('record-restore',{method:'POST',body:{id:record.id,confirmed:true}});message('Vorgang wiederhergestellt. Alte Zugangslinks bleiben gesperrt.');reload();});
   button('Endgültig aus STRATO löschen',()=>confirmRemoval(record,'purge',{api,reload,message,document}),true);return;
  }
@@ -68,17 +73,19 @@ export function mountRecordActions(card,record,{api,reload,message,showLink,edit
   });
   if(i.notification?.state&&i.notification.state!=='submitted'&&i.state==='accepted'&&record.state==='active')button('Sichtwerk über die Zusage erneut benachrichtigen',async()=>{const uncertain=['sending','uncertain'].includes(i.notification.state);if(uncertain&&!globalThis.confirm('Die Nachricht könnte bereits versendet worden sein. Postfach geprüft und erneut senden?'))return;await api('insurance-notification-retry',{method:'POST',body:{id:record.id,acknowledge_possible_duplicate:uncertain}});reload();});
  }
+ if(record.order_status_closed){retentionControls();button('Endgültig aus STRATO löschen',()=>confirmRemoval(record,'purge',{api,reload,message,document}),true);}
  button('Vorgang in den Papierkorb legen',()=>confirmRemoval(record,'trash',{api,reload,message,document}),true);
 }
 function confirmRemoval(record,operation,{api,reload,message,document}){
+ const days=record.state==='trashed'||operation==='trash'?30:120;
  const dialog=document.createElement('dialog');dialog.className='record-dialog';const form=document.createElement('form');form.method='dialog';
- const heading=document.createElement('h2');heading.textContent=operation==='purge'?'Vorgang endgültig löschen?':'Vorgang in den Papierkorb legen?';
+ const heading=document.createElement('h2');heading.textContent=operation==='purge'?'Vorgang endgültig löschen?':operation==='retention'?'Automatische Löschung freigeben?':'Vorgang in den Papierkorb legen?';
  const name=document.createElement('p');name.textContent=record.customer_name+' · '+record.commission;
- const note=document.createElement('p');note.textContent=operation==='purge'?'Die Portaldateien dieses Vorgangs einschließlich signierter PDFs und Anlagen werden unwiederbringlich aus dem STRATO-Portalarchiv gelöscht. Externe Sicherungen und historische Drive-Archive werden dadurch nicht gelöscht.':'Der Vorgang wird aus der normalen Liste entfernt. Seine Dateien bleiben geschützt erhalten und können im Papierkorb wiederhergestellt werden. Kunden- und Versicherungslinks werden gesperrt.';
+ const note=document.createElement('p');note.textContent=operation==='purge'?'Die Portaldateien dieses Vorgangs einschließlich signierter PDFs und Anlagen werden unwiederbringlich aus dem STRATO-Portalarchiv gelöscht. Externe Sicherungen und historische Drive-Archive werden dadurch nicht gelöscht.':operation==='retention'?`Die automatische Entfernung aller Portaldateien wird in ${days} Tagen fällig. Bis dahin kannst du sie aussetzen oder den Vorgang manuell löschen.`:'Der Vorgang wird aus der normalen Liste entfernt und Kunden- und Versicherungslinks werden gesperrt. Die Dateien werden nach 30 Tagen automatisch gelöscht, wenn du die Löschung unten freigibst. Ohne Freigabe bleiben die Dateien geschützt erhalten.';
  form.append(heading,name,note);let check;
- if(operation==='purge'){const label=document.createElement('label');label.className='check';check=document.createElement('input');check.type='checkbox';check.required=true;const span=document.createElement('span');span.textContent='Ich habe geprüft, dass keine Aufbewahrungspflicht oder offene Klärung entgegensteht oder die erforderlichen Unterlagen vollständig anderweitig aufbewahrt werden.';label.append(check,span);form.append(label);}
+ {const label=document.createElement('label');label.className='check';check=document.createElement('input');check.type='checkbox';check.required=operation!=='trash';const span=document.createElement('span');span.textContent=(operation==='trash'?'Automatische Löschung nach 30 Tagen: ':'')+'Ich habe geprüft, dass alle erforderlichen Unterlagen vollständig anderweitig gesichert sind und keine offene Klärung entgegensteht oder keine Aufbewahrung erforderlich ist.';label.append(check,span);form.append(label);}
  const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent='Abbrechen';cancel.onclick=()=>dialog.close();
- const submit=document.createElement('button');submit.type='submit';submit.className='primary danger';submit.textContent=operation==='purge'?'Jetzt endgültig löschen':'In den Papierkorb legen';form.append(cancel,submit);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
- form.onsubmit=async e=>{e.preventDefault();if(!form.reportValidity())return;submit.disabled=true;try{await api('record-'+operation,{method:'POST',body:{id:record.id,confirmed:true,...(operation==='purge'?{retention_checked:check.checked}:{})}});dialog.close();message(operation==='purge'?'Vorgang aus dem STRATO-Portalarchiv gelöscht.':'Vorgang liegt jetzt im Papierkorb.');reload();}catch(e){message(e.message);submit.disabled=false;}};
+ const submit=document.createElement('button');submit.type='submit';submit.className='primary danger';submit.textContent=operation==='purge'?'Jetzt endgültig löschen':operation==='retention'?'Löschung freigeben':'In den Papierkorb legen';form.append(cancel,submit);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ form.onsubmit=async e=>{e.preventDefault();if(!form.reportValidity())return;submit.disabled=true;try{await api('record-'+operation,{method:'POST',body:{id:record.id,confirmed:true,retention_checked:check.checked,...(operation==='retention'?{enabled:true}:{})}});dialog.close();message(operation==='purge'?'Vorgang aus dem STRATO-Portalarchiv gelöscht.':operation==='retention'?'Automatische Löschung vorgemerkt.':'Vorgang liegt jetzt im Papierkorb.');reload();}catch(e){message(e.message);submit.disabled=false;}};
  dialog.showModal();
 }

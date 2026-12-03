@@ -131,23 +131,81 @@ function insuranceSummaryText(array $r): string {
     return "\nVersicherungs-Direktabrechnung ohne Voraus-/Abschlagszahlung\nVersicherer: ".$v['company']."\nSchadennummer: ".$v['claim_number']."\nVerbindlich übernommener Bruttobetrag: ".euroCents($v['covered_cents'])."\nKundenanteil einschließlich etwaiger Selbstbeteiligung: ".euroCents($v['customer_share_cents'])."\nVersichererzusage bestätigt: ".$r['insurance']['accepted_at']."\nDer Kunde bleibt Auftraggeber. Die vollständige Zahlungszusage und die Abtretung sind Anlagen dieser Freigabe.\n";
 }
 
-// Deleting is an explicit owner action. Trash is reversible and never runs automatically.
+// Only a previously confirmed, record-specific plan can trigger automatic removal.
+function recordDeletionMode(array $r): ?string {
+    if (($r['state']??'')==='trashed') return 'trash';
+    if (orderStatusVisibleToOwner($r) && !empty(loadOrderStatus($r['id'])['closed_at'])) return 'closed';
+    return null;
+}
+function recordDeletionPlan(array $r): ?array {
+    $plan=$r['deletion']??null;
+    if(!is_array($plan)||!in_array($plan['kind']??null,['trash','closed'],true)||!is_int($plan['approved_at']??null)||$plan['approved_at']<=0||!is_int($plan['due_at']??null))return null;
+    $days=$plan['kind']==='trash'?30:120;
+    if($plan['due_at']!==$plan['approved_at']+$days*86400||$plan['kind']!==recordDeletionMode($r))return null;
+    return $plan;
+}
+function approveRecordDeletion(array $r,string $kind): array {
+    if(recordDeletionMode($r)!==$kind)abortPortal('Dieser Vorgang ist nicht für die automatische Löschung verfügbar.',409);
+    if(recordDeletionPlan($r))return $r;
+    $now=time();$r['deletion']=['kind'=>$kind,'approved_at'=>$now,'due_at'=>$now+($kind==='trash'?30:120)*86400];
+    saveJson(recordPath($r['id']).'/record.json',$r);return $r;
+}
+function deletePrivateRecord(array $r): array {
+    global $dataDir;$id=$r['id'];$path=recordPath($id);if(is_link($path))abortPortal('Der Vorgang konnte nicht sicher gelöscht werden.',503);
+    $scopePath=$dataDir.'/scopes/'.$r['scope'].'.json';$scope=readJson($scopePath);if(($scope['active_id']??'')===$id){$scope['active_id']=null;saveJson($scopePath,$scope);}
+    foreach(glob($dataDir.'/create-requests/*.json')?:[] as $requestPath)if(!is_link($requestPath)&&((readJson($requestPath)['result']['id']??'')===$id)&&!unlink($requestPath))abortPortal('Die Speicherbestätigung konnte nicht gelöscht werden.',503);
+    // Keep the manifest until all other files are removed so a partial failure
+    // remains discoverable and the next cleanup can retry it.
+    $entries=scandir($path);if($entries===false)abortPortal('Der Vorgang konnte nicht gelesen werden.',503);
+    foreach($entries as $name)if(!in_array($name,['.','..','record.json','order-status'],true))removePrivateRecordTree($path.'/'.$name);
+    if(in_array('order-status',$entries,true))removePrivateRecordTree($path.'/order-status');
+    removePrivateRecordTree($path.'/record.json');
+    if(!rmdir($path))abortPortal('Der Vorgang konnte nicht vollständig entfernt werden.',503);
+    return ['ok'=>true,'external_archive_unchanged'=>archiveProvider($r)==='drive'];
+}
 function recordLifecycle(string $id,string $operation,array $input): array {
     global $dataDir;$r=recordById($id);lockPortal('scope:'.$r['scope']);lockPortal('record:'.$id);$r=recordById($id);
     if(($input['confirmed']??null)!==true)abortPortal('Bitte die gewählte Aktion ausdrücklich bestätigen.');
     if($operation==='trash'){
         if($r['state']==='trashed')return ['ok'=>true];
-        $r['trash']=['previous_state'=>$r['state'],'at'=>gmdate(DATE_ATOM)];$r['state']='trashed';$r['access_revoked']=true;saveJson(recordPath($id).'/record.json',$r);return ['ok'=>true];
+        $r['trash']=['previous_state'=>$r['state'],'at'=>gmdate(DATE_ATOM)];$r['state']='trashed';$r['access_revoked']=true;unset($r['deletion']);saveJson(recordPath($id).'/record.json',$r);
+        if(($input['retention_checked']??false)===true)$r=approveRecordDeletion($r,'trash');
+        return ['ok'=>true,'deletion'=>recordDeletionPlan($r)];
     }
-    if($r['state']!=='trashed')abortPortal('Dieser Vorgang liegt nicht im Papierkorb.',409);
+    if($operation==='retention'){
+        $kind=recordDeletionMode($r);if(!$kind)abortPortal('Der Vorgang ist weder abgeschlossen noch im Papierkorb.',409);
+        if(($input['enabled']??null)===false){unset($r['deletion']);saveJson(recordPath($id).'/record.json',$r);return ['ok'=>true,'deletion'=>null];}
+        if(($input['enabled']??null)!==true||($input['retention_checked']??null)!==true)abortPortal('Bitte die Aufbewahrung der erforderlichen Unterlagen bestätigen.');
+        $r=approveRecordDeletion($r,$kind);return ['ok'=>true,'deletion'=>recordDeletionPlan($r)];
+    }
     if($operation==='restore'){
-        $previous=$r['trash']['previous_state'];$r['state']=$previous==='active'&&empty($r['insurance'])?'revoked':$previous;$r['restored_at']=gmdate(DATE_ATOM);unset($r['trash']);saveJson(recordPath($id).'/record.json',$r);return ['ok'=>true];
+        if($r['state']!=='trashed')abortPortal('Dieser Vorgang liegt nicht im Papierkorb.',409);
+        $previous=$r['trash']['previous_state'];$r['state']=$previous==='active'&&empty($r['insurance'])?'revoked':$previous;$r['restored_at']=gmdate(DATE_ATOM);unset($r['trash'],$r['deletion']);saveJson(recordPath($id).'/record.json',$r);return ['ok'=>true];
     }
+    if(!recordDeletionMode($r))abortPortal('Der Vorgang liegt nicht im Papierkorb und ist nicht abgeschlossen.',409);
     if($operation!=='purge'||($input['retention_checked']??null)!==true)abortPortal('Bitte prüfen und bestätigen, dass keine Aufbewahrungspflicht oder offene Klärung der endgültigen Löschung entgegensteht.');
-    $path=recordPath($id);if(is_link($path))abortPortal('Der Vorgang konnte nicht sicher gelöscht werden.',503);
-    $scopePath=$dataDir.'/scopes/'.$r['scope'].'.json';$scope=readJson($scopePath);if(($scope['active_id']??'')===$id){$scope['active_id']=null;saveJson($scopePath,$scope);}
-    foreach(glob($dataDir.'/create-requests/*.json')?:[] as $requestPath)if(!is_link($requestPath)&&((readJson($requestPath)['result']['id']??'')===$id)&&!unlink($requestPath))abortPortal('Die Speicherbestätigung konnte nicht gelöscht werden.',503);
-    removePrivateRecordTree($path);return ['ok'=>true,'external_archive_unchanged'=>archiveProvider($r)==='drive'];
+    return deletePrivateRecord($r);
+}
+// Run after authenticated owner requests and from the private CLI worker. Never
+// accept IDs, clocks, paths or an approval from the cleanup request itself.
+function runRecordCleanup(): array {
+    global $dataDir;$deleted=0;$failed=0;$now=time();
+    foreach(glob($dataDir.'/records/*/record.json')?:[] as $path){
+        $r=readJson($path);$plan=$r['deletion']??null;
+        if(!is_array($plan)||!is_int($plan['due_at']??null)||$plan['due_at']>$now||!preg_match('/^[a-f0-9]{64}$/D',(string)($r['id']??''))||!preg_match('/^[a-f0-9]{64}$/D',(string)($r['scope']??'')))continue;
+        $scope=null;$record=null;
+        try{
+            $scope=lockPortal('scope:'.$r['scope']);$record=lockPortal('record:'.$r['id']);
+            $fresh=readJson(recordPath($r['id']).'/record.json');
+            if(!$fresh||($fresh['id']??null)!==$r['id']||($fresh['scope']??null)!==$r['scope'])continue;
+            $confirmed=recordDeletionPlan($fresh);
+            if(!$confirmed||$confirmed['due_at']>$now)continue;
+            deletePrivateRecord($fresh);$deleted++;
+        }catch(Throwable $e){$failed++;error_log('Sichtwerk portal: vorgemerkte Vorgangslöschung konnte nicht abgeschlossen werden.');}
+        finally{releasePortal($record);releasePortal($scope);}
+        if($deleted+$failed>=20)break;
+    }
+    return ['deleted'=>$deleted,'failed'=>$failed];
 }
 function removePrivateRecordTree(string $path): void {
     if(is_link($path)){if(!unlink($path))abortPortal('Eine Datei konnte nicht entfernt werden.',503);return;}

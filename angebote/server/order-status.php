@@ -194,6 +194,7 @@ function recordOverviewFields(array $record): array {
         'customer_mail_sent' => empty($record['archive_test']) && (!empty($record['offer_email_sent_at'])
             || ($record['customer_copy']['state'] ?? '') === 'submitted'),
         'order_status_closed' => !empty($status['closed_at']),
+        'deletion' => recordDeletionPlan($record),
         'link_permanent' => permanentOfferLink($record),
         'acceptance_deadline' => offerAcceptanceDeadline($record),
     ] + overviewOfferValidity($record, $knownAgb);
@@ -247,6 +248,7 @@ function ownerOrderStatusView(array $record, array $status): array {
     return [
         'active' => $active,
         'closed' => $closed,
+        'deletion' => recordDeletionPlan($record),
         'cleanup_pending' => ($status['cleanup_pending'] ?? false) === true,
         'tokens' => $tokens,
         'schedule' => $status['schedule'] ?? emptyOrderSchedule(),
@@ -492,7 +494,14 @@ function handleOwnerOrderStatus(string $action, array $input, array $upload = []
     if (!orderStatusVisibleToOwner($record)) abortPortal('Der Auftragsstatus setzt eine bestätigte STRATO-Archivierung voraus.', 409);
     $status = initializeOrderStatus($record);
     if ($action === 'order-status-close') {
-        return ownerOrderStatusView($record, closeOrderStatus($id, $status, $input));
+        $auto = ($input['retention_checked'] ?? false) === true;
+        if ($auto && empty($status['closed_at'])) {
+            foreach (ownerInvoiceDeadlines($status) as $file) if (!$file['paid'])
+                abortPortal('Für die automatische Löschung bitte alle offenen Rechnungseinträge als bezahlt kennzeichnen.', 409);
+        }
+        $status = closeOrderStatus($id, $status, $input);
+        if ($auto) $record = approveRecordDeletion($record, 'closed');
+        return ownerOrderStatusView($record, $status);
     }
     if ($action === 'order-status-owner') return ownerOrderStatusView($record, $status);
     if (!orderStatusCurrent($record) || !empty($status['closed_at'])) {

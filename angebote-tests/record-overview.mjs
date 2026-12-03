@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
-import {recordWait,recordStateLabel,recordOfferValidity,recordLinkValidity,recordPaymentDeadlines,selectRecords,makeRecordRow,updateWaitLabels} from '../angebote/record-overview.mjs';
+import {recordWait,recordStateLabel,recordOfferValidity,recordLinkValidity,recordPaymentDeadlines,recordDeletionLabel,selectRecords,makeRecordRow,updateWaitLabels} from '../angebote/record-overview.mjs';
 
 const signed=(date,extra={})=>({id:date,customer_name:'Mustermann',commission:'AG-2026-11-0110',state:'completed',accepted_at:date,minimum_wait_days:14,...extra});
 const start=signed('2026-11-26T14:00:00Z');
+const deletionNow=Date.parse('2026-12-03T12:00:00Z');
+assert.equal(recordDeletionLabel(start,deletionNow),null);
+assert.equal(recordDeletionLabel({...start,state:'trashed'},deletionNow).label,'Löschung nicht freigegeben');
+assert.equal(recordDeletionLabel({...start,state:'trashed',deletion:{due_at:deletionNow/1000+30*86400}},deletionNow).label,'Löschung: noch 30 Tage');
+assert.equal(recordDeletionLabel({...start,order_status_closed:true,deletion:{due_at:deletionNow/1000+120*86400}},deletionNow).label,'Löschung: noch 120 Tage');
+assert.equal(recordDeletionLabel({...start,state:'trashed',deletion:{due_at:deletionNow/1000-1}},deletionNow).label,'Löschung fällig');
 assert.equal(recordWait(start,'2026-11-27').label,'Bestellwartezeit (AGB): noch 13 Tage');
 assert.equal(recordWait(start,'2026-12-09').label,'Bestellwartezeit (AGB): noch 1 Tag');
 assert.equal(recordWait(start,'2026-12-10').label,'Bestellwartezeit (AGB): endet heute');

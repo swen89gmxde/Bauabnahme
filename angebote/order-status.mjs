@@ -384,10 +384,25 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
   };
   $('close').onclick = () => {
     if (busy) return;
-    const confirmed = view.cleanup_pending || globalThis.confirm(
-      'Projekt abgeschlossen und Schlussrechnung vollständig bezahlt? Beim Schließen enden auch der Angebotsdownload und der E-Mail-Service im Auftragsstatus. Die Status- und Rechnungslinks werden gesperrt. Alle hier bereitgestellten Rechnungskopien werden gelöscht.'
-    );
-    if (confirmed) run('order-status-close', { id: record.id, confirmed: true }, 'Auftrag abgeschlossen. Links gesperrt und Rechnungskopien entfernt.');
+    if (view.cleanup_pending) {run('order-status-close',{id:record.id,confirmed:true},'Rechnungskopien entfernt.');return;}
+    const dialog=appendText(card.ownerDocument.body,'dialog','','record-dialog');
+    const form=appendText(dialog,'form','');form.method='dialog';
+    appendText(form,'h2','Auftrag abschließen?');
+    appendText(form,'p','Die Kunden- und Versicherungslinks werden gesperrt. Die bereitgestellten Rechnungskopien werden entfernt; das Vertragsarchiv bleibt bis zur freigegebenen Löschung erhalten.');
+    const completeLabel=appendText(form,'label','','check'),complete=appendText(completeLabel,'input','');complete.type='checkbox';complete.required=true;
+    appendText(completeLabel,'span','Das Projekt ist vollständig abgeschlossen und die Schlussrechnung vollständig bezahlt.');
+    const autoLabel=appendText(form,'label','','check'),auto=appendText(autoLabel,'input','');auto.type='checkbox';
+    appendText(autoLabel,'span','Automatische Löschung des gesamten Portalvorgangs nach 120 Tagen freigeben. Alle erforderlichen Unterlagen sind anderweitig gesichert; keine offene Klärung steht entgegen.');
+    const warning=appendText(form,'p','','hint');warning.setAttribute('role','status');
+    const cancel=appendText(form,'button','Abbrechen','secondary');cancel.type='button';cancel.onclick=()=>dialog.close();
+    const submit=appendText(form,'button','Auftrag abschließen','primary danger');submit.type='submit';
+    form.onsubmit=event=>{
+      event.preventDefault();if(!form.reportValidity()||busy)return;
+      if(auto.checked&&(view.invoice_deadlines||view.files||[]).some(file=>!invoicePaymentReceived(file,view.schedule))){warning.textContent='Bitte zuerst alle offenen Rechnungseinträge als bezahlt kennzeichnen.';return;}
+      const scheduled=auto.checked;dialog.close();
+      run('order-status-close',{id:record.id,confirmed:true,retention_checked:scheduled},scheduled?'Auftrag abgeschlossen. Automatische Löschung nach 120 Tagen vorgemerkt.':'Auftrag abgeschlossen. Links gesperrt und Rechnungskopien entfernt.');
+    };
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
   };
   card.append(editor);
 }

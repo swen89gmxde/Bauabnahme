@@ -66,6 +66,14 @@ export function recordPaymentDeadlines(record,today=berlinCalendarDate()){
  }).sort((a,b)=>compare(a.endDate||'9999-99-99',b.endDate||'9999-99-99'));
 }
 
+export function recordDeletionLabel(record,now=Date.now()){
+ if(record.state!=='trashed'&&!record.order_status_closed)return null;
+ const due=record.deletion?.due_at;
+ if(!Number.isInteger(due)||due<=0)return {label:'Löschung nicht freigegeben',kind:'unknown'};
+ const remaining=Math.ceil((due*1000-now)/DAY),date=berlinCalendarDate(new Date(due*1000));
+ return {label:remaining<=0?'Löschung fällig':`Löschung: noch ${remaining} ${remaining===1?'Tag':'Tage'}`,kind:remaining<=0?'payment_elapsed':remaining<=7?'payment_today':'payment_waiting',detail:'Vorgemerkt ab '+dateText(date)};
+}
+
 export function recordLinkValidity(record,today=berlinCalendarDate(),now=Date.now()){
  if(!isOpenOffer(record))return null;
  const role=record.state==='insurance_pending'?'Versicherungslink':'Kundenlink';
@@ -123,6 +131,10 @@ export function selectRecords(records,{query='',filter='all',sort='customer',tod
 
 export function updateWaitLabels(root,records,today=berlinCalendarDate(),now=Date.now()){
  const byId=new Map(records.map(r=>[r.id,r]));
+ for(const span of root.querySelectorAll('[data-deletion-record]')){
+  const record=byId.get(span.dataset.deletionRecord),deletion=record&&recordDeletionLabel(record,now);
+  span.hidden=!deletion;if(deletion){span.textContent=deletion.label;span.dataset.waitKind=deletion.kind;span.title=deletion.detail||'';}
+ }
  for(const span of root.querySelectorAll('[data-wait-record]')){
   const record=byId.get(span.dataset.waitRecord),wait=record&&(recordWait(record,today)||recordOfferValidity(record,today));
   span.hidden=!wait;if(wait){span.textContent=wait.label;span.dataset.waitKind=wait.kind;}
@@ -165,7 +177,8 @@ export function makeRecordRow(document,record,card){
  identity.className='record-identity';customer.textContent=record.customer_name;commission.className='record-commission';commission.textContent=record.commission+' · Freigabe '+record.revision;identity.append(customer,commission);
  status.className='record-status';status.textContent=recordStateLabel(record);wait.className='record-wait';wait.dataset.waitRecord=record.id;wait.hidden=true;
  const payments=document.createElement('span');payments.className='record-payment-list';payments.dataset.paymentRecord=record.id;payments.hidden=true;
- badges.className='record-deadlines';link.className='record-link-days';link.dataset.linkRecord=record.id;link.hidden=true;badges.append(wait,payments,link);
+ const deletion=document.createElement('span');deletion.className='record-payment-days';deletion.dataset.deletionRecord=record.id;deletion.hidden=true;
+ badges.className='record-deadlines';link.className='record-link-days';link.dataset.linkRecord=record.id;link.hidden=true;badges.append(wait,payments,link,deletion);
  if(record.customer_mail_sent){
   const mail=document.createElement('span');mail.className='record-mail-sent';
   mail.textContent='Per Mail gesendet';badges.append(mail);
