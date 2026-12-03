@@ -1,4 +1,4 @@
-import {berlinCalendarDate, invoiceDueText, INVOICE_LABELS} from './order-status.mjs?v=20261203-fristen';
+import {berlinCalendarDate, invoiceDueText, INVOICE_LABELS} from './order-status.mjs?v=20261203-unterschriftsdatum';
 
 const DAY = 86400000;
 const names = {trashed:'Papierkorb',insurance_pending:'Versichererzusage ausstehend',active:'Angebot offen',completed:'Unterschrieben',archive_pending:'Unterschrieben · Archivierung ausstehend',revoked:'Gesperrt',replaced:'Ersetzt'};
@@ -78,7 +78,13 @@ export function recordLinkValidity(record,today=berlinCalendarDate(),now=Date.no
 }
 
 export function recordStateLabel(record){
- if(record.order_status_closed&&record.state==='completed')return 'Auftrag abgeschlossen';
+ if(['completed','archive_pending'].includes(record.state)){
+  const accepted=record.accepted_at?new Date(record.accepted_at):null;
+  const signatureDate=calendarDay(record.signature_date)?record.signature_date:accepted&&Number.isFinite(accepted.getTime())?berlinCalendarDate(accepted):null;
+  const signed=signatureDate?'Unterschrieben am '+dateText(signatureDate):'Unterschrieben';
+  if(record.order_status_closed&&record.state==='completed')return 'Auftrag abgeschlossen · '+signed;
+  return record.state==='archive_pending'?signed+' · Archivierung ausstehend':signed;
+ }
  return names[record.state]||record.state;
 }
 

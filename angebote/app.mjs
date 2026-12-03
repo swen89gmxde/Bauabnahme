@@ -1,7 +1,7 @@
 import {saveOfferWithRecovery} from './upload-recovery.mjs?v=20261126-links-2';
-import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261203-fristen';
+import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261203-unterschriftsdatum';
 import {mountRecordActions,workflowURL,customerTokenFromFragment} from './records.mjs?v=20261126-links-2';
-import {mountOrderStatusEditor, mountCustomerOfferCopy, orderStatusURL} from './order-status.mjs?v=20261203-fristen';
+import {mountOrderStatusEditor, mountCustomerOfferCopy, orderStatusURL} from './order-status.mjs?v=20261203-unterschriftsdatum';
 import {renderInsuranceSummary} from './insurance.mjs?v=20261110-eigenanteil-1';
 import {checkoutFromPDF} from './offer-checkout.mjs?v=20261109-versicherung-1';
 import {authorityDefinition,mountAuthority,authorityFromForm,authorityPayload,renderAuthoritySummary,authorityPage} from './authority.mjs?v=20261109-versicherung-1';
@@ -396,7 +396,7 @@ $('load-records').onclick=async()=>{
   for(const r of records){
    const card=document.createElement('article');card.className='record-card';
    const title=document.createElement('b');title.textContent=r.customer_name+' · '+r.commission;
-   const state=document.createElement('p'),names={trashed:'Papierkorb',insurance_pending:'Versichererzusage ausstehend - Kunde noch nicht beauftragt',active:'Offen',completed:'Unterschrieben – archiviert, Signierlink gesperrt',archive_pending:'Unterschrift gespeichert – Archivierung ausstehend',revoked:'Gesperrt',replaced:'Durch neuen Link ersetzt'};
+   const state=document.createElement('p'),names={trashed:'Papierkorb',insurance_pending:'Versichererzusage ausstehend - Kunde noch nicht beauftragt',active:'Offen',completed:recordStateLabel(r)+' – archiviert, Signierlink gesperrt',archive_pending:recordStateLabel(r),revoked:'Gesperrt',replaced:'Durch neuen Link ersetzt'};
    state.textContent=(names[r.state]||r.state)+' · Freigabe '+r.revision;card.append(title,state);mountRecordActions(card,r,{api,reload:()=>$('load-records').click(),message,showLink:showListLink,edit:editExistingOffer,document});if(r.state==='trashed'){addRow(r,card);continue;}if(r.authority){const declaration=document.createElement('p');declaration.textContent='Eigentum/Beauftragung: '+r.authority.role_text+' Auftraggeber: '+r.authority.principal_name;card.append(declaration);}if(r.state==='archive_pending'){const n=document.createElement('p');n.textContent='Die vorhandene Unterschrift bleibt erhalten. Bitte unten „Archivierung erneut versuchen“ wählen; keinen neuen Kundenlink anlegen.';card.append(n);}
    const button=(text,action,primary=false)=>{const b=document.createElement('button');b.className=primary?'primary':'secondary';b.textContent=text;b.onclick=async()=>{b.disabled=true;try{await action();}catch(e){message(e.message);}finally{b.disabled=false;}};card.append(b);return b;};
    if(r.archive_mode!=='signed_pdf_only')button('Gesamtes Unterlagenpaket laden',async()=>{const data=await api('owner-file&id='+encodeURIComponent(r.id)+'&kind=archive',{binary:true});saveBlob(data,'Unterlagen_'+r.commission+'.zip','application/zip');});

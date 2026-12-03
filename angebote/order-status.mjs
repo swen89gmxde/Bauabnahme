@@ -35,6 +35,10 @@ export function invoiceDueText(dueDate, today = berlinCalendarDate()) {
   return 'Fälligkeitsdatum war vor ' + Math.abs(days) + ' Tagen';
 }
 
+export function invoicePaymentReceived(file, schedule) {
+  return file.paid === true || (file.kind === 'advance' && schedule?.advance_received === true);
+}
+
 function enteredDate(input, label) {
   const value = input.trim();
   if (!value) return '';
@@ -172,7 +176,8 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
     for (const file of view.files) {
       const audience = file.audience === 'insurer' ? 'Versicherung' : 'Kunde';
       const label = INVOICE_LABELS[file.kind] + ' · ' + file.name + ' · ' + audience;
-      const item = appendText($('files'), 'li', label + (file.due_date ? ' · Fällig am ' + formatDate(file.due_date) : '') + (file.paid ? ' · Zahlung eingegangen' : ''));
+      const received = invoicePaymentReceived(file, view.schedule);
+      const item = appendText($('files'), 'li', label + (received ? ' · Zahlung eingegangen' : file.due_date ? ' · Fällig am ' + formatDate(file.due_date) : ''));
       if (!view.active) continue;
       const details = appendText(item, 'details', '', 'invoice-due-edit');
       appendText(details, 'summary', file.kind === 'advance' ? (file.due_date ? 'Fälligkeit bearbeiten' : 'Fälligkeit eintragen') : 'Fälligkeit und Zahlung bearbeiten');
@@ -492,7 +497,8 @@ function showOrderStatusPage() {
       downloadFeedback.hidden = true;
       for (const file of state.files) {
         const button = appendText(files, 'button', '', 'secondary status-invoice');
-        if (file.due_date) {
+        const received = invoicePaymentReceived(file, state.schedule);
+        if (file.due_date && !received) {
           const [year,,day] = file.due_date.split('-');
           const badge = appendText(button, 'time', '', 'invoice-due-date');
           badge.dateTime = file.due_date;
@@ -504,7 +510,7 @@ function showOrderStatusPage() {
         }
         const body = appendText(button, 'span', INVOICE_LABELS[file.kind] + ' herunterladen', 'invoice-download-body');
         appendText(body, 'small', file.name);
-        if (file.paid || (file.kind === 'advance' && state.schedule?.advance_received)) {
+        if (received) {
           appendText(body, 'strong', file.kind === 'advance' ? 'Vorauszahlung eingegangen' : 'Zahlung eingegangen', 'invoice-status received');
         } else if (file.due_date) {
           const dueClass = file.due_date <= today ? 'due-now' : 'upcoming';

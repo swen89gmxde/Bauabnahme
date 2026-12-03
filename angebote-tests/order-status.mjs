@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { berlinCalendarDate, invoiceDueText, orderStatusMessage, orderStatusURL } from '../angebote/order-status.mjs';
+import { berlinCalendarDate, invoiceDueText, invoicePaymentReceived, orderStatusMessage, orderStatusURL } from '../angebote/order-status.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const modules = process.env.PHP_WASM_MODULE_ROOT || path.join(root, 'node_modules');
@@ -99,6 +99,10 @@ try {
   assert.equal(invoiceDueText('2026-11-29', '2026-11-28'), 'Fällig in 1 Tag');
   assert.equal(invoiceDueText('2026-11-29', '2026-11-29'), 'Heute fällig');
   assert.equal(invoiceDueText('2026-11-29', '2026-11-30'), 'Fälligkeitsdatum war vor 1 Tag');
+  assert.equal(invoicePaymentReceived({kind:'advance'}, {advance_received:true}), true);
+  assert.equal(invoicePaymentReceived({kind:'final'}, {advance_received:true}), false);
+  assert.equal(invoicePaymentReceived({kind:'final',paid:true}), true);
+  assert.equal(invoicePaymentReceived({kind:'final',paid:false}), false);
   assert.equal(invoiceDueText('2026-03-30', berlinCalendarDate(new Date('2026-03-28T23:30:00Z'))), 'Fällig in 1 Tag');
   const lint = await php.run({ code: "<?php token_get_all(file_get_contents('" + web + "/server/order-status.php'), TOKEN_PARSE); echo 'OK';" });
   assert.equal(lint.text, 'OK', lint.errors);
