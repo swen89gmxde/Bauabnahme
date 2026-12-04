@@ -4,6 +4,7 @@
   color: #405c61;
 }
 .kundenstatus .flow-guide h1 { margin-bottom: .6rem; }
+.flow-back { margin: 0 0 1.15rem; }
 .flow-inline {
   margin: 1.25rem 0;
   padding: clamp(1rem, 3vw, 1.5rem);

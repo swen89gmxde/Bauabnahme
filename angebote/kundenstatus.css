@@ -17,6 +17,10 @@
   box-shadow: 0 8px 36px #193c3210;
 }
 .kundenstatus h1 { margin: 0 0 22px; }
+.status-page-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin-bottom: 22px; }
+.kundenstatus .status-page-heading h1 { margin: 0; }
+.status-guide-button { white-space: nowrap; }
+@media (max-width: 520px) { .status-page-heading { align-items: stretch; } .status-guide-button { width: 100%; } }
 .payment-received {
   display: flex;
   align-items: center;

@@ -7,18 +7,21 @@
   <meta name="description" content="Vorauszahlungsrechnung, Herstellerbestellung, Lieferwoche und Einbautermin nach der Angebotsannahme bei Sichtwerk – Neubauer.">
   <title>So geht es weiter | Sichtwerk – Neubauer</title>
   <link rel="stylesheet" href="style.css?v=20261115-auftragsstatus-1">
-<link rel="stylesheet" href="kundenstatus.css?v=20261202-versandstatus">
-  <link rel="stylesheet" href="ablauf.css?v=20261202-kompakt">
+  <link rel="stylesheet" href="kundenstatus.css?v=20261204-ablaufnavigation">
+  <link rel="stylesheet" href="ablauf.css?v=20261204-ablaufnavigation">
+  <script type="module" src="ablauf-navigation.mjs?v=20261204-ablaufnavigation"></script>
 </head>
 <body class="kundenstatus angebotsportal">
   <header class="brand">
-    <a href="./" aria-label="Auftragsportal von Sichtwerk – Neubauer">
+    <a href="https://www.sichtwerk-neubauer.de/" aria-label="Website von Sichtwerk – Neubauer">
       <img class="status-mascot" src="sichtwerk-maskottchen.webp" width="106" height="220" alt="">
       <span>SICHTWERK <b>NEUBAUER</b><small>Auftragsportal</small></span>
     </a>
   </header>
   <main>
     <article class="card flow-guide" aria-labelledby="ablauf-heading">
+      <button id="back-to-status" type="button" class="secondary compact flow-back" hidden>Zurück zum Auftragsstatus</button>
+      <p class="hint" id="back-to-status-help" role="status" hidden>Bitte öffnen Sie erneut Ihren persönlichen Auftragsstatus-Link.</p>
       <h1 id="ablauf-heading">So geht es weiter</h1>
       <p class="flow-lead">Nach Ihrer Unterschrift schicken wir Ihnen den persönlichen Link zum Auftragsstatus. Bei neuen Rechnungen und Terminen melden wir uns.</p>
       <ol class="flow-steps" role="list">
@@ -43,7 +46,6 @@
     </article>
   </main>
   <footer>
-    <a href="./">Musterangebot ansehen</a> ·
     <a href="https://www.sichtwerk-neubauer.de/impressum.html">Impressum</a> ·
     <a href="datenschutz.html">Datenschutz des Angebotsportals</a> ·
     <a class="withdrawal-link" href="https://www.sichtwerk-neubauer.de/angebote/widerruf.php">Vertrag widerrufen</a>

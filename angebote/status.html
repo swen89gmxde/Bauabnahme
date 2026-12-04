@@ -8,26 +8,28 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Auftragsstatus | Sichtwerk – Neubauer</title>
   <link rel="stylesheet" href="style.css?v=20261202-versandstatus">
-  <link rel="stylesheet" href="kundenstatus.css?v=20261203-fristen">
+  <link rel="stylesheet" href="kundenstatus.css?v=20261204-ablaufnavigation">
   <script type="module" src="order-status.mjs?v=20261203-mahnstatus"></script>
 </head>
 <body class="kundenstatus">
   <header class="brand">
-    <a href="ablauf.html" aria-label="So geht es weiter bei Sichtwerk – Neubauer">
+    <a href="ablauf.html?von=status" aria-label="So geht es weiter bei Sichtwerk – Neubauer">
       <img class="status-mascot" src="sichtwerk-maskottchen.webp" width="106" height="220" alt="">
       <span>SICHTWERK <b>NEUBAUER</b><small>Auftragsportal</small></span>
     </a>
   </header>
   <main id="order-status-page">
     <section class="card">
-      <h1 id="order-status-title">Auftragsstatus</h1>
+      <div class="status-page-heading">
+        <h1 id="order-status-title">Auftragsstatus</h1>
+        <a class="primary compact status-guide-button" href="ablauf.html?von=status">So geht es weiter</a>
+      </div>
       <p id="order-status-feedback" role="status" class="notice">Der persönliche Link wird geprüft …</p>
       <div id="order-status-content" hidden></div>
       <noscript><p>Bitte aktivieren Sie JavaScript, um Ihren Auftragsstatus abzurufen.</p></noscript>
     </section>
   </main>
   <footer>
-    <a href="ablauf.html">So geht es weiter</a> ·
     <a href="datenschutz.html">Datenschutz des Angebotsportals</a> ·
     <a href="https://www.sichtwerk-neubauer.de/impressum.html">Impressum</a>
   </footer>
