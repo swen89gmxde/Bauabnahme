@@ -26,6 +26,7 @@ function loadOrderStatus(string $id): array {
     if (is_link($path)) abortPortal('Die geschützte Statusablage ist nicht verfügbar.', 503);
     $status = readJson($path);
     if (!$status && is_file($path)) abortPortal('Der Auftragsstatus kann nicht gelesen werden.', 503);
+    if(is_array($status['schedule']??null))$status['schedule']=array_replace(emptyOrderSchedule(),$status['schedule']);
     return $status;
 }
 
@@ -48,6 +49,7 @@ function emptyOrderSchedule(): array {
         'ordered_on' => '',
         'delivery_week' => '',
         'delivery_date' => '',
+        'delivery_time' => '',
         'installation_date' => '',
         'installation_time' => '',
     ];
@@ -252,13 +254,17 @@ function ownerOrderStatusView(array $record, array $status): array {
             $tokens['insurer'] = $record['id'].'.'.$status['insurer_secret'];
         }
     }
+    $schedule=$status['schedule']??emptyOrderSchedule();
+    // Older, already-open owner editors iterate the schedule keys as form fields.
+    // Keep their response compatible until they reload the new editor.
+    if(($_SERVER['HTTP_X_ORDER_SCHEDULE_VERSION']??'')!=='2')unset($schedule['delivery_time']);
     return [
         'active' => $active,
         'closed' => $closed,
         'deletion' => recordDeletionPlan($record),
         'cleanup_pending' => ($status['cleanup_pending'] ?? false) === true,
         'tokens' => $tokens,
-        'schedule' => $status['schedule'] ?? emptyOrderSchedule(),
+        'schedule' => $schedule,
         'planning_mode' => orderPlanningMode($status),
         'files' => orderStatusFiles($status),
         'invoice_deadlines' => ownerInvoiceDeadlines($status),
@@ -282,7 +288,7 @@ function parseOrderDate(mixed $date): string {
     return $date;
 }
 
-function parseOrderSchedule(array $input, bool $insurance): array {
+function parseOrderSchedule(array $input, bool $insurance, array $previous = []): array {
     $week = $input['delivery_week'] ?? '';
     if ($week !== '') {
         if (!is_string($week) || !preg_match('/^([1-9]\d{3})-W(0[1-9]|[1-4]\d|5[0-3])$/D', $week, $parts)) {
@@ -291,6 +297,13 @@ function parseOrderSchedule(array $input, bool $insurance): array {
         if ((new DateTimeImmutable())->setISODate((int)$parts[1], (int)$parts[2])->format('o-\WW') !== $week) {
             abortPortal('Diese Kalenderwoche gibt es in diesem Jahr nicht.');
         }
+    }
+    $delivery = parseOrderDate($input['delivery_date'] ?? '');
+    // Preserve the saved time when a legacy editor updates unchanged delivery
+    // dates without knowing the new field; an explicit blank clears it.
+    $deliveryTime = array_key_exists('delivery_time',$input)?$input['delivery_time']:(($previous['delivery_date']??'')===$delivery?($previous['delivery_time']??''):'');
+    if ($deliveryTime !== '' && (!$delivery || !is_string($deliveryTime) || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$deliveryTime))) {
+        abortPortal('Bitte eine gültige Lieferuhrzeit mit Liefertermin angeben.');
     }
     $installation = parseOrderDate($input['installation_date'] ?? '');
     $time = $input['installation_time'] ?? '';
@@ -301,7 +314,8 @@ function parseOrderSchedule(array $input, bool $insurance): array {
         'advance_received' => !$insurance && ($input['advance_received'] ?? false) === true,
         'ordered_on' => parseOrderDate($input['ordered_on'] ?? ''),
         'delivery_week' => $week,
-        'delivery_date' => parseOrderDate($input['delivery_date'] ?? ''),
+        'delivery_date' => $delivery,
+        'delivery_time' => $deliveryTime,
         'installation_date' => $installation,
         'installation_time' => $time,
     ];
@@ -539,7 +553,7 @@ function handleOwnerOrderStatus(string $action, array $input, array $upload = []
         return ownerOrderStatusView($record,$status);
     }
     if (!is_array($input['schedule'] ?? null)) abortPortal('Bitte gültige Terminangaben senden.');
-    $schedule = parseOrderSchedule($input['schedule'], orderStatusHasInsurer($record));
+    $schedule = parseOrderSchedule($input['schedule'], orderStatusHasInsurer($record),$status['schedule']);
     if ($status['schedule'] !== $schedule) {
         $status['schedule'] = $schedule;
         $status = saveOrderStatusChange($id, $status);

@@ -4,9 +4,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d2d39"><meta name="color-scheme" content="light"><meta name="referrer" content="no-referrer">
 <title>Angebot unterschreiben · Sichtwerk – Neubauer</title>
-<link rel="stylesheet" href="style.css?v=20261130-gueltigkeit-1">
+<link rel="stylesheet" href="style.css?v=20261204-lieferuhrzeit">
 <script defer src="vendor/pdf-lib.min.js"></script><script defer src="vendor/signature_pad.umd.min.js"></script>
-<script type="module" src="app.mjs?v=20261203-montageposition"></script>
+<script type="module" src="app.mjs?v=20261204-lieferuhrzeit"></script>
 <link rel="stylesheet" href="kundenstatus.css?v=20261203-montageposition">
 <link rel="stylesheet" href="ablauf.css?v=20261202-kompakt">
 </head>
@@ -189,6 +189,7 @@
           <label>Beim Hersteller bestellt am<input type="date" name="ordered_on"></label>
           <label>Voraussichtliche Lieferwoche (KW/Jahr)<input type="text" name="delivery_week" placeholder="KW/JJJJ" autocomplete="off"></label>
           <label>Liefertermin<input type="date" name="delivery_date"></label>
+          <label>Lieferuhrzeit (optional)<input type="time" name="delivery_time"></label>
           <label>Montagetermin<input type="date" name="installation_date"></label>
           <label>Montageuhrzeit<input type="time" name="installation_time"></label>
         </div>

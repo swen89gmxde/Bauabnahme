@@ -67,7 +67,9 @@ textarea,select{font:inherit;width:100%;padding:14px;border:2px solid #93a4aa;bo
 .order-status-editor form[data-order="schedule"] input:not([type=checkbox]) {
   display: block;
   width: 100%;
+  max-width: 100%;
 }
+.order-status-editor .order-status-grid label { min-width: 0; }
 .order-status-save-feedback {
   margin: 8px 0 0;
 }
@@ -77,6 +79,7 @@ textarea,select{font:inherit;width:100%;padding:14px;border:2px solid #93a4aa;bo
 .order-status-grid,
 .order-status-actions {
   display: grid;
+  grid-template-columns: minmax(0,1fr);
   gap: 10px;
 }
 @media (min-width: 580px) {

@@ -1,4 +1,4 @@
-import {enteredDate, enteredTime, montagePlanningIncluded} from './order-status.mjs?v=20261203-montagefreigabe';
+import {enteredDate, enteredTime, montagePlanningIncluded} from './order-status.mjs?v=20261204-lieferuhrzeit';
 
 const DAY = 86400000;
 const compare = new Intl.Collator('de-DE', {numeric:true, sensitivity:'base'}).compare;
@@ -71,7 +71,7 @@ export function mountMontagePlanning(root, api, loadRecords) {
       const identity = append(row,'div','','montage-identity');
       append(identity,'strong',record.customer_name);
       append(identity,'span',record.commission,'small muted');
-      if (schedule.delivery_date) append(identity,'span','Liefertermin: '+formatDate(schedule.delivery_date),'small');
+      if (schedule.delivery_date) append(identity,'span','Liefertermin: '+formatDate(schedule.delivery_date)+(schedule.delivery_time?' · '+schedule.delivery_time+' Uhr':''),'small');
       if (schedule.delivery_week && schedule.delivery_week !== week) append(identity,'span','Voraussichtliche Lieferung: '+formatWeek(schedule.delivery_week),'small muted');
       if(record.order_planning_mode==='include')append(identity,'span','Manuell übernommen','small muted');
       if(hidden)append(identity,'span',record.order_planning_mode==='exclude'?'Manuell entfernt':'Vorauszahlung nicht eingegangen / ohne Vorkasse','small muted');

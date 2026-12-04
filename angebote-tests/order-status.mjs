@@ -58,8 +58,9 @@ const handler = new PHPRequestHandler({ php, documentRoot: web, absoluteUrl: ori
 const owner = { cookies: {}, csrf: '' };
 const guest = { cookies: {}, csrf: '' };
 
-async function expect(client, action, status, { body, method = body === undefined ? 'GET' : 'POST', token, csrf } = {}) {
+async function expect(client, action, status, { body, method = body === undefined ? 'GET' : 'POST', token, csrf, legacySchedule = false } = {}) {
   const headers = {};
+  if(!legacySchedule)headers['X-Order-Schedule-Version']='2';
   if (method === 'POST') {
     headers.Origin = origin;
     headers['X-CSRF-Token'] = csrf ?? client.csrf;
@@ -174,11 +175,27 @@ try {
 
   const schedule = {
     advance_received: true, ordered_on: '2026-11-23', delivery_week: '2026-W49',
-    delivery_date: '2026-12-01', installation_date: '2026-12-14', installation_time: '08:30',
+    delivery_date: '2026-12-01', delivery_time: '10:15', installation_date: '2026-12-14', installation_time: '08:30',
   };
   await expect(owner, 'order-status-save', 400, { body: { id: normal.id, revision: first.revision, schedule: { delivery_week: '2026-W00' } } });
+  await expect(owner,'order-status-save',400,{body:{id:normal.id,revision:first.revision,schedule:{...schedule,delivery_time:'24:00'}}});
+  await expect(owner,'order-status-save',400,{body:{id:normal.id,revision:first.revision,schedule:{...schedule,delivery_date:''}}});
   first = json(await expect(owner, 'order-status-save', 200, { body: { id: normal.id, revision: first.revision, schedule } }));
   assert.deepEqual((await statusView(customer)).schedule, schedule);
+  assert.match(orderStatusMessage(first,'customer',origin+'/angebote/'),/Liefertermin – 01\.12\.2026 um 10:15 Uhr/);
+  const legacyView=json(await expect(owner,'order-status-owner',200,{body:{id:normal.id},legacySchedule:true}));
+  assert.equal(legacyView.schedule.delivery_time,undefined);
+  const legacySchedule={...legacyView.schedule,installation_time:'09:00'};
+  await expect(owner,'order-status-save',200,{body:{id:normal.id,revision:legacyView.revision,schedule:legacySchedule},legacySchedule:true});
+  assert.equal((await statusView(customer)).schedule.delivery_time,'10:15');
+  first=await read(normal.id);
+  await expect(owner,'order-status-save',200,{body:{id:normal.id,revision:first.revision,schedule:{...legacySchedule,delivery_date:'2026-12-02'}},legacySchedule:true});
+  assert.equal((await statusView(customer)).schedule.delivery_time,'');
+  first=await read(normal.id);
+  first=json(await expect(owner,'order-status-save',200,{body:{id:normal.id,revision:first.revision,schedule}}));
+  first=json(await expect(owner,'order-status-save',200,{body:{id:normal.id,revision:first.revision,schedule:{...schedule,delivery_time:''}}}));
+  assert.equal((await statusView(customer)).schedule.delivery_time,'');
+  first=json(await expect(owner,'order-status-save',200,{body:{id:normal.id,revision:first.revision,schedule}}));
   const planList=json(await expect(owner,'list',200)).records;
   const planningEntry=selectMontageEntries(planList).find(e=>e.record.id===normal.id);
   assert.equal(planningEntry.week,'2026-W49');

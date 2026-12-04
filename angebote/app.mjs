@@ -1,8 +1,8 @@
 import {saveOfferWithRecovery} from './upload-recovery.mjs?v=20261126-links-2';
 import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261203-loeschfristen';
 import {mountRecordActions,workflowURL,customerTokenFromFragment} from './records.mjs?v=20261203-loeschfristen';
-import {mountOrderStatusEditor, mountCustomerOfferCopy, orderStatusURL} from './order-status.mjs?v=20261203-montagefreigabe';
-import {mountMontagePlanning} from './montage-planning.mjs?v=20261203-montageposition';
+import {mountOrderStatusEditor, mountCustomerOfferCopy, orderStatusURL} from './order-status.mjs?v=20261204-lieferuhrzeit';
+import {mountMontagePlanning} from './montage-planning.mjs?v=20261204-lieferuhrzeit';
 import {renderInsuranceSummary} from './insurance.mjs?v=20261110-eigenanteil-1';
 import {checkoutFromPDF} from './offer-checkout.mjs?v=20261109-versicherung-1';
 import {authorityDefinition,mountAuthority,authorityFromForm,authorityPayload,renderAuthoritySummary,authorityPage} from './authority.mjs?v=20261109-versicherung-1';
@@ -28,7 +28,7 @@ function showStage(stage){if((completionLocked||signatureSubmitted)&&stage!=='co
 async function openPDF(data){return pdfjs.getDocument({data:data.slice(),isEvalSupported:false,enableXfa:false,useSystemFonts:true,disableFontFace:false,wasmUrl:new URL('./vendor/wasm/',import.meta.url).href}).promise;}
 async function hash(data){if(!crypto.subtle)throw Error('Bitte diese Seite über den sicheren HTTPS-Link öffnen.');return [...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(v=>v.toString(16).padStart(2,'0')).join('');}
 async function api(action,{method='GET',body,token,binary=false}={}){
- const headers={};if(csrf)headers['X-CSRF-Token']=csrf;if(token)headers['X-Offer-Token']=token;if(body&&!(body instanceof FormData))headers['Content-Type']='application/json';
+ const headers={};if(action.startsWith('order-status-'))headers['X-Order-Schedule-Version']='2';if(csrf)headers['X-CSRF-Token']=csrf;if(token)headers['X-Offer-Token']=token;if(body&&!(body instanceof FormData))headers['Content-Type']='application/json';
  let r;
  try{r=await fetch(`server/api.php?action=${action}`,{method,headers,body:body instanceof FormData?body:body?JSON.stringify(body):undefined,cache:'no-store',credentials:'same-origin'});}
  catch(cause){const e=Error('Die Verbindung zum Portal wurde unterbrochen. Bitte die Internetverbindung und den gespeicherten Stand unter „Meine Vorgänge“ prüfen.');e.code='network_error';e.cause=cause;throw e;}

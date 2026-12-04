@@ -67,13 +67,13 @@ function enteredWeek(input) {
   return iso;
 }
 
-export function enteredTime(input, installationDate) {
+export function enteredTime(input, date, timeLabel='Montageuhrzeit', dateLabel='Montagetermin') {
   const value = input.trim();
   if (!value) return '';
   const parts = /^(\d{1,2}):?(\d{2})$/.exec(value);
   const time = parts ? parts[1].padStart(2, '0') + ':' + parts[2] : '';
-  if (!installationDate) throw Error('Bitte zur Montageuhrzeit auch den Montagetermin eintragen.');
-  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) throw Error('Bitte die Montageuhrzeit im Format HH:MM eingeben.');
+  if (!date) throw Error('Bitte zur '+timeLabel+' auch den '+dateLabel+' eintragen.');
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) throw Error('Bitte die '+timeLabel+' im Format HH:MM eingeben.');
   return time;
 }
 
@@ -84,7 +84,7 @@ function scheduleEntries(schedule) {
     const [year, week] = schedule.delivery_week.split('-W');
     entries.push(['Voraussichtliche Lieferwoche', 'KW ' + week + '/' + year]);
   }
-  if (schedule.delivery_date) entries.push(['Liefertermin', formatDate(schedule.delivery_date)]);
+  if (schedule.delivery_date) entries.push(['Liefertermin', formatDate(schedule.delivery_date)+(schedule.delivery_time?' um '+schedule.delivery_time+' Uhr':'')]);
   if (schedule.installation_date) {
     const time = schedule.installation_time ? ' um ' + schedule.installation_time + ' Uhr' : '';
     entries.push(['Montagetermin', formatDate(schedule.installation_date) + time]);
@@ -171,6 +171,7 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
     if (!keepDraft) {
       for (const [key, value] of Object.entries(view.schedule)) {
         const field = fields.elements.namedItem(key);
+        if(!field) continue;
         if (key === 'advance_received') field.checked = value;
         else if (value && key in DATE_FIELDS && field.type !== 'date') field.value = formatDate(value);
         else if (value && key === 'delivery_week' && field.type !== 'week') {
@@ -346,7 +347,8 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
   $('planning-toggle').onclick=()=>changePlanning(montagePlanningIncluded(view?.schedule,view?.planning_mode)?'exclude':'include');
   $('planning-auto').onclick=()=>changePlanning('auto');
 
-  fields.addEventListener('input', () => {
+  fields.addEventListener('input', event => {
+    if(event.target.name==='delivery_date'&&!event.target.value&&fields.elements.delivery_time)fields.elements.delivery_time.value='';
     scheduleEdited = true;
     saveFeedback.textContent = 'Änderungen noch nicht gespeichert.';
   });
@@ -358,6 +360,7 @@ export function mountOrderStatusEditor(card, record, api, onUpdate = () => {}) {
     try {
       for (const [key, label] of Object.entries(DATE_FIELDS)) data[key] = enteredDate(data[key], label);
       data.delivery_week = enteredWeek(data.delivery_week);
+      if('delivery_time' in data)data.delivery_time = enteredTime(data.delivery_time, data.delivery_date,'Lieferuhrzeit','Liefertermin');
       data.installation_time = enteredTime(data.installation_time, data.installation_date);
     } catch (error) {
       saveFeedback.textContent = error.message;
