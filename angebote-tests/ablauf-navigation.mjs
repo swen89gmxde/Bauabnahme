@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {mountFlowReturn} from '../angebote/ablauf-navigation.mjs';
+import {mountFlowReturn,mountStatusGuide} from '../angebote/ablauf-navigation.mjs';
 
 const origin='https://example.test/angebote/';
 function fixture(search,options={}){
@@ -23,8 +23,16 @@ const noHistory=fixture('?von=status',{history:{length:1,back(){assert.fail('Can
 
 const status=fs.readFileSync(new URL('../angebote/status.html',import.meta.url),'utf8');
 const guide=fs.readFileSync(new URL('../angebote/ablauf.html',import.meta.url),'utf8');
-assert.match(status,/class="primary compact status-guide-button" href="ablauf\.html\?von=status">So geht es weiter/);
+assert.match(status,/class="primary compact status-guide-button" data-status-guide href="ablauf\.html\?von=status">So geht es weiter/);
 assert.doesNotMatch(guide,/Musterangebot ansehen|href="\.\/"/);
 assert.match(guide,/id="back-to-status"[^>]+>Zurück zum Auftragsstatus/);
 assert.match(guide,/widerruf\.php/);
+// The public and embedded guide text must always match.
+const guideText=html=>html.slice(html.indexOf('<h1 id="ablauf-heading">'),html.indexOf('</article>')).trim();
+assert.equal(guideText(status),guideText(guide));
+const element=()=>({addEventListener(_,fn){this.click=fn;},focus(){this.focused=true;}});
+const overview={hidden:false}, embedded={hidden:true}, open=element(), back=element(), browser={scrollTo(){}};
+mountStatusGuide(overview,embedded,[open],back,browser);
+let prevented=false;open.click({preventDefault(){prevented=true;}});assert.equal(prevented,true);assert.equal(overview.hidden,true);assert.equal(embedded.hidden,false);assert.equal(back.focused,true);
+back.click();assert.equal(overview.hidden,false);assert.equal(embedded.hidden,true);assert.equal(open.focused,true);
 console.log('Guide navigation: same-tab history return, no customer token transfer, safe standalone fallback and retained legal links verified.');

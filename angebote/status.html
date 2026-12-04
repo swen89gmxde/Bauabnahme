@@ -9,29 +9,56 @@
   <title>Auftragsstatus | Sichtwerk – Neubauer</title>
   <link rel="stylesheet" href="style.css?v=20261202-versandstatus">
   <link rel="stylesheet" href="kundenstatus.css?v=20261204-ablaufnavigation">
+  <link rel="stylesheet" href="ablauf.css?v=20261204-ablaufnavigation">
   <script type="module" src="order-status.mjs?v=20261203-mahnstatus"></script>
+  <script type="module" src="ablauf-navigation.mjs?v=20261204-statusansicht"></script>
 </head>
 <body class="kundenstatus">
   <header class="brand">
-    <a href="ablauf.html?von=status" aria-label="So geht es weiter bei Sichtwerk – Neubauer">
+    <a href="ablauf.html?von=status" data-status-guide aria-label="So geht es weiter bei Sichtwerk – Neubauer">
       <img class="status-mascot" src="sichtwerk-maskottchen.webp" width="106" height="220" alt="">
       <span>SICHTWERK <b>NEUBAUER</b><small>Auftragsportal</small></span>
     </a>
   </header>
   <main id="order-status-page">
-    <section class="card">
+    <section class="card" id="status-overview">
       <div class="status-page-heading">
         <h1 id="order-status-title">Auftragsstatus</h1>
-        <a class="primary compact status-guide-button" href="ablauf.html?von=status">So geht es weiter</a>
+        <a class="primary compact status-guide-button" data-status-guide href="ablauf.html?von=status">So geht es weiter</a>
       </div>
       <p id="order-status-feedback" role="status" class="notice">Der persönliche Link wird geprüft …</p>
       <div id="order-status-content" hidden></div>
       <noscript><p>Bitte aktivieren Sie JavaScript, um Ihren Auftragsstatus abzurufen.</p></noscript>
     </section>
+    <article id="status-guide-view" class="card flow-guide" aria-labelledby="ablauf-heading" hidden>
+      <button id="back-to-status" type="button" class="secondary compact flow-back">Zurück zum Auftragsstatus</button>
+      <h1 id="ablauf-heading">So geht es weiter</h1>
+      <p class="flow-lead">Nach Ihrer Unterschrift schicken wir Ihnen den persönlichen Link zum Auftragsstatus. Bei neuen Rechnungen und Terminen melden wir uns.</p>
+      <ol class="flow-steps" role="list">
+        <li><h2>Unterlagen speichern</h2>
+          <p>Über Ihren Statuslink laden Sie das unterschriebene Angebot und Ihre Rechnungen herunter.</p></li>
+        <li><h2>Vorauszahlung leisten, falls vereinbart</h2>
+          <p>Den Betrag und das Zahlungsziel finden Sie auf Ihrer Vorauszahlungsrechnung.</p></li>
+        <li><h2>Bestellung und Termin</h2>
+          <p>Wir bestellen nach technischer Klärung, Ablauf der geltenden Fristen und Eingang einer vereinbarten Vorauszahlung. Sobald der Hersteller die Lieferwoche bestätigt, melden wir uns.</p></li>
+      </ol>
+      <section class="flow-details" aria-label="Häufige Fragen">
+        <details><summary>Wie lange sind die Unterlagen abrufbar?</summary>
+          <p>Der Statuslink bleibt in der Regel bis zum Projektabschluss und zur vollständigen Bezahlung der Schlussrechnung aktiv. Speichern Sie Ihre Unterlagen vorher.</p>
+          <p>Eine Kopie per E-Mail erhalten Sie automatisch nach der Archivierung, wenn Sie Ihre Adresse bei der Annahme angeben und bestätigen. Sie können die E-Mail auch später im Auftragsstatus anfordern.</p></details>
+        <details><summary>Was gilt bei Abrechnung mit der Versicherung?</summary>
+          <p>Bei vereinbarter Direktabrechnung entfällt die Vorauszahlung. Der Versicherer erhält seine Rechnung über einen eigenen Link. Ihren möglichen Eigenanteil finden Sie im Angebot.</p></details>
+        <details><summary>Wann wird bestellt und wer vereinbart den Termin?</summary>
+          <p>Vor der Bestellung warten wir die vereinbarte Wartezeit und eine gegebenenfalls geltende Widerrufsfrist ab. Maßgeblich sind die Vereinbarungen in Ihrem Angebot.</p>
+          <p><strong>Direktanlieferung:</strong> Der Hersteller stimmt den Liefertermin mit Ihnen ab. Dafür erhält er bei Bedarf Ihre Telefonnummer. <a href="https://www.sichtwerk-neubauer.de/datenschutz.html#direktanlieferung">Datenschutz bei Direktanlieferung</a></p>
+          <p><strong>Montage:</strong> Ist ein Einbau vereinbart, stimmen wir den Termin mit Ihnen ab, sobald die Lieferwoche feststeht oder die Ware eingetroffen ist.</p></details>
+      </section>
+    </article>
   </main>
   <footer>
     <a href="datenschutz.html">Datenschutz des Angebotsportals</a> ·
-    <a href="https://www.sichtwerk-neubauer.de/impressum.html">Impressum</a>
+    <a href="https://www.sichtwerk-neubauer.de/impressum.html">Impressum</a> ·
+    <a class="withdrawal-link" href="https://www.sichtwerk-neubauer.de/angebote/widerruf.php">Vertrag widerrufen</a>
   </footer>
 </body>
 </html>
