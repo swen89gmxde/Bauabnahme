@@ -2,6 +2,7 @@ import {saveOfferWithRecovery} from './upload-recovery.mjs?v=20261126-links-2';
 import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261203-loeschfristen';
 import {mountRecordActions,workflowURL,customerTokenFromFragment} from './records.mjs?v=20261203-loeschfristen';
 import {mountOrderStatusEditor, mountCustomerOfferCopy, orderStatusURL} from './order-status.mjs?v=20261204-lieferuhrzeit';
+import {mountVisitAdmin} from './vorort-admin.mjs?v=20261214';
 import {mountMontagePlanning} from './montage-planning.mjs?v=20261204-lieferuhrzeit';
 import {renderInsuranceSummary} from './insurance.mjs?v=20261110-eigenanteil-1';
 import {checkoutFromPDF} from './offer-checkout.mjs?v=20261109-versicherung-1';
@@ -378,16 +379,18 @@ async function loadOwnerRecords(trash=false,isCurrent=()=>true){
  return records;
 }
 const loadMontagePlanning=mountMontagePlanning($('montage-planning'),api,()=>loadOwnerRecords());
+const loadVisitAdmin=mountVisitAdmin($('visit-admin'),api);
 function showOwnerWorkspace(view){
- const list=view==='records',planning=view==='planning';
- $('preparation-view').hidden=list||planning;$('records-admin').hidden=!list;$('montage-planning').hidden=!planning;
- $('owner-heading').textContent=planning?'Montageplanung':list?'Alle Vorgänge':'Angebot vorbereiten';
- $('owner-intro').textContent=planning?'Aufträge nach Lieferwoche und Kommission.':list?'Deine Kunden und Kommissionen auf einen Blick.':'Lexware-PDF auswählen, Unterschriftsstelle prüfen und einen Kundenlink erstellen.';
- for(const [id,selected] of [['open-preparation',!list&&!planning],['open-records',list],['open-montage-planning',planning]]){$(id).className=selected?'primary':'secondary';$(id).setAttribute('aria-pressed',String(selected));}
- $('owner').classList.toggle('showing-records',list||planning);window.scrollTo({top:0,behavior:'instant'});
+ const list=view==='records',planning=view==='planning',visits=view==='visits';
+ $('preparation-view').hidden=list||planning||visits;$('records-admin').hidden=!list;$('montage-planning').hidden=!planning;$('visit-admin').hidden=!visits;
+ $('owner-heading').textContent=visits?'Vor-Ort-Termine':planning?'Montageplanung':list?'Alle Vorgänge':'Angebot vorbereiten';
+ $('owner-intro').textContent=visits?'Termine vor der Angebotserstellung vereinbaren und Bestätigungen einsehen.':planning?'Aufträge nach Lieferwoche und Kommission.':list?'Deine Kunden und Kommissionen auf einen Blick.':'Lexware-PDF auswählen, Unterschriftsstelle prüfen und einen Kundenlink erstellen.';
+ for(const [id,selected] of [['open-preparation',!list&&!planning&&!visits],['open-records',list],['open-montage-planning',planning],['open-visits',visits]]){$(id).className=selected?'primary':'secondary';$(id).setAttribute('aria-pressed',String(selected));}
+ $('owner').classList.toggle('showing-records',list||planning||visits);window.scrollTo({top:0,behavior:'instant'});
 }
 $('open-preparation').onclick=()=>showOwnerWorkspace('prepare');
 $('open-records').onclick=()=>{showOwnerWorkspace('records');$('load-records').click();};
+$('open-visits').onclick=()=>{showOwnerWorkspace('visits');loadVisitAdmin();};
 $('open-montage-planning').onclick=()=>{showOwnerWorkspace('planning');loadMontagePlanning();};
 function renderRecordOverview(){
  const root=$('record-list'),selected=selectRecords(overviewRecords,{query:$('records-search').value,filter:$('records-filter').value,sort:$('records-sort').value});

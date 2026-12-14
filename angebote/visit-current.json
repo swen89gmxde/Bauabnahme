@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "fee_cents": 3000,
+  "service": "Anfahrt zum vereinbarten Objekt, technische Beratung, Prüfung der Einbausituation, erforderliches Aufmaß und Vorbereitung eines Angebots.",
+  "reason": "Ein Vor-Ort-Termin umfasst mehr als einen reinen Preisvergleich: Ich prüfe die Einbausituation, nehme Maße auf und kläre technische Details. Damit dieser Zeit- und Arbeitsaufwand auch bei einer reinen Preisanfrage fair vergütet wird, berechne ich eine Aufmaß- und Technikpauschale.",
+  "credit": "Bei anschließender Beauftragung für dasselbe Vorhaben wird die Aufmaß- und Technikpauschale vollständig angerechnet. Die vereinbarten Fahrtkosten werden separat berechnet und bei einer späteren Beauftragung nicht angerechnet. Gesetzliche Rechte, insbesondere bei Widerruf, bleiben unberührt.",
+  "payment": "Einmaliger Auftrag für den Vor-Ort-Termin, kein Auftrag für eine spätere Lieferung oder Montage. Zahlung per Überweisung innerhalb von 14 Kalendertagen nach Erbringung der Leistung und Zugang der Rechnung, soweit gesetzlich fällig. Keine Vorauszahlung.",
+  "consent": "Ich beauftrage den angegebenen Vor-Ort-Termin verbindlich, akzeptiere die Aufmaß- und Technikpauschale und die separat angegebenen Fahrtkosten sowie die Geltung der AGB. Ich bin selbst Auftraggeber oder zur Beauftragung für den genannten Auftraggeber berechtigt.",
+  "withdrawal_notice": "Ich habe die Widerrufsbelehrung einschließlich Muster-Widerrufsformular zur Kenntnis genommen.",
+  "early": "Ich verlange ausdrücklich, dass Sichtwerk - Neubauer vor Ablauf der Widerrufsfrist mit den beauftragten Dienstleistungen beginnt (einschließlich vereinbarter Anfahrt).",
+  "early_ack": "Ich bestätige meine Kenntnis, dass mein Widerrufsrecht bei vollständiger Vertragserfüllung durch Sichtwerk - Neubauer erlischt, wenn ich dem vorzeitigen Beginn ausdrücklich zugestimmt habe. Bei einem Widerruf vor vollständiger Erbringung kann gesetzlicher anteiliger Wertersatz anfallen.",
+  "button": "Zahlungspflichtig bestellen",
+  "withdrawal": {
+    "name": "Widerrufsbelehrung_Vor-Ort-Termin_2026-12-14.pdf",
+    "file": "vertragsunterlagen/Widerrufsbelehrung_Vor-Ort-Termin_2026-12-14.pdf",
+    "version": "14.12.2026",
+    "size": 4827,
+    "sha256": "0f7f972835de4053f690cbe31a7134a66de25fc97ccdc2131f37eab7bc2909e9",
+    "mime": "application/pdf",
+    "role": "widerruf"
+  }
+}

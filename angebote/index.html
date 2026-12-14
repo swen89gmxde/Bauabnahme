@@ -6,7 +6,8 @@
 <title>Angebot unterschreiben · Sichtwerk – Neubauer</title>
 <link rel="stylesheet" href="style.css?v=20261204-lieferuhrzeit">
 <script defer src="vendor/pdf-lib.min.js"></script><script defer src="vendor/signature_pad.umd.min.js"></script>
-<script type="module" src="app.mjs?v=20261204-lieferuhrzeit"></script>
+<link rel="stylesheet" href="vorort.css?v=20261214">
+<script type="module" src="app.mjs?v=20261214-vorort"></script>
 <link rel="stylesheet" href="kundenstatus.css?v=20261203-montageposition">
 <link rel="stylesheet" href="ablauf.css?v=20261202-kompakt">
 </head>
@@ -105,7 +106,7 @@
 <div id="server-note" class="notice" hidden>Testbetrieb: Die Vorbereitung und PDF-Erstellung funktionieren lokal. Echte Kundenlinks sind erst nach Einrichtung der geschützten STRATO-Ablage verfügbar.</div>
 <div id="login-area"><label for="password">Zugang für Sichtwerk</label><input id="password" type="password" autocomplete="current-password"><button id="login" class="primary wide">Anmelden</button></div>
 <div id="prepare-area" hidden>
-<nav id="owner-workspaces" class="owner-workspaces" aria-label="Sichtwerk Verwaltung" hidden><button id="open-preparation" type="button" class="primary" aria-pressed="true">Angebot vorbereiten</button><button id="open-records" type="button" class="secondary" aria-pressed="false">Alle Vorgänge</button><button id="open-montage-planning" type="button" class="secondary" aria-pressed="false">Montageplanung</button></nav>
+<nav id="owner-workspaces" class="owner-workspaces" aria-label="Sichtwerk Verwaltung" hidden><button id="open-visits" type="button" class="secondary" aria-pressed="false">Vor-Ort-Termine</button><button id="open-preparation" type="button" class="primary" aria-pressed="true">Angebot vorbereiten</button><button id="open-records" type="button" class="secondary" aria-pressed="false">Alle Vorgänge</button><button id="open-montage-planning" type="button" class="secondary" aria-pressed="false">Montageplanung</button></nav>
 <div id="preparation-view">
 <section id="edit-offer-note" class="notice" hidden><h2>Vorgang bearbeiten</h2><p id="edit-offer-description"></p><button id="cancel-offer-edit" type="button" class="secondary">Bearbeitung abbrechen</button></section>
 <label for="pdf-file">1. Angebots-PDF aus Lexware auswählen</label><input id="pdf-file" type="file" accept="application/pdf,.pdf">
@@ -170,6 +171,21 @@
   <p data-planning="feedback" class="hint" role="status" aria-live="polite"></p>
   <div data-planning="list"></div>
   <p class="hint">Automatische Übernahme: Lieferwoche oder Liefertermin und bestätigte Vorauszahlung. Aufträge ohne Vorkasse, etwa Versicherungsfälle, können manuell übernommen werden. Der gespeicherte Montagetermin erscheint im persönlichen Auftragsstatus des Kunden.</p>
+</section>
+<section id="visit-admin" hidden>
+ <form class="visit-form">
+  <h2>Neuen Vor-Ort-Termin vorbereiten</h2>
+  <label>Kundenname<input name="customer_name" required maxlength="160" autocomplete="off"></label>
+  <div class="visit-grid"><label>Kundenkennung<input name="customer_id" required maxlength="100" autocomplete="off" placeholder="z. B. K-10023 oder eindeutige Kennung"></label><label>Kommission<input name="commission" required maxlength="100" autocomplete="off" placeholder="z. B. Projektbezeichnung"></label></div>
+  <label>Objektanschrift<textarea name="address" required maxlength="400" rows="2"></textarea></label>
+  <label>Kundenart<select name="customer_kind" required><option value="consumer">Privatkunde</option><option value="business">Geschäftskunde</option></select></label>
+  <div class="visit-grid"><label>Terminvorschlag<input name="date" type="date" required></label><label>Uhrzeit<input name="time" type="time" required></label></div>
+  <div class="visit-block"><p><b>Aufmaß- und Technikpauschale: 30,00 € brutto</b></p><label>Fahrtkosten (brutto, €)<input name="travel" inputmode="decimal" required placeholder="z. B. 15,00 oder 0,00"></label><p class="hint">Pauschale wird bei Auftrag vollständig angerechnet. Fahrtkosten werden separat berechnet und bei Auftrag nicht angerechnet.</p></div>
+  <button class="primary wide" type="submit">Persönlichen Terminlink erstellen</button>
+ </form>
+ <p data-visit="feedback" role="status" class="hint"></p>
+ <div class="owner-details"><h2>Deine Vor-Ort-Termine</h2><label>Suchen<input data-visit="search" type="search" placeholder="Kunde, Kommission oder Objekt"></label><button data-visit="reload" type="button" class="secondary wide">Aktualisieren</button><div data-visit="list"></div></div>
+ <p class="hint">Ein bestätigter Vor-Ort-Termin ist ein eigener Auftrag. Das spätere Lexware-Angebot wird wie bisher separat vorbereitet und erhält einen neuen persönlichen Link.</p>
 </section>
 <template id="order-status-editor">
 <details class="owner-details order-status-editor">
