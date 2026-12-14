@@ -100,3 +100,7 @@ jobs:
           PHP_WASM_MODULE_ROOT: ${{ runner.temp }}/portal-tests/node_modules
           CODEX_PRIMARY_RUNTIME_NODE_MODULES: ${{ runner.temp }}/portal-tests/node_modules
         run: node angebote-tests/insurance.mjs
+      - name: Vor-Ort-Termine, Nachweis, Kalender und Angebotszuordnung pruefen
+        env:
+          PHP_WASM_MODULE_ROOT: ${{ runner.temp }}/portal-tests/node_modules
+        run: node angebote-tests/visit.mjs

@@ -42,7 +42,7 @@ function visitCreate(array $input): array {
  $date=$input['date']??'';$time=$input['time']??'';
  if(!is_string($date)||!is_string($time)||visitDate($date,$time)->getTimestamp()<=time())abortPortal('Bitte einen zukünftigen Termin wählen.');
  $travel=$input['travel_cents']??null;if(!is_int($travel)||$travel<0||$travel>1000000)abortPortal('Bitte die Fahrtkosten einschließlich Umsatzsteuer ausdrücklich eingeben (auch 0,00 € möglich).');
- $duration=$input['duration_minutes']??60;if(!is_int($duration)||$duration<15||$duration>480)abortPortal('Bitte eine Dauer zwischen 15 und 480 Minuten angeben.');
+ $duration=$input['duration_minutes']??90;if(!is_int($duration)||$duration<15||$duration>480)abortPortal('Bitte eine Dauer zwischen 15 und 480 Minuten angeben.');
  $scope=hash('sha256',strtolower($customer."\0".$commission));
  $request=$input['request_id']??'';if(!is_string($request)||!preg_match('/^[a-f0-9]{32}$/D',$request))abortPortal('Bitte die Vorbereitung neu öffnen.');
  lockPortal('visit-scope:'.$scope);directory($dataDir.'/visits');directory($dataDir.'/visit-scopes');

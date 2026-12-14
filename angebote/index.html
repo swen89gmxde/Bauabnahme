@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="style.css?v=20261204-lieferuhrzeit">
 <script defer src="vendor/pdf-lib.min.js"></script><script defer src="vendor/signature_pad.umd.min.js"></script>
 <link rel="stylesheet" href="vorort.css?v=20261214-kompakt">
-<script type="module" src="app.mjs?v=20261214-terminablauf"></script>
+<script type="module" src="app.mjs?v=20261214-termin90"></script>
 <link rel="stylesheet" href="kundenstatus.css?v=20261203-montageposition">
 <link rel="stylesheet" href="ablauf.css?v=20261202-kompakt">
 </head>
@@ -180,7 +180,7 @@
   <div class="visit-grid"><label>Kundenkennung (intern)<input name="customer_id" required maxlength="100" autocomplete="off" placeholder="z. B. K-10023 oder eindeutige Kennung"></label><label>Kommission (intern)<input name="commission" required maxlength="100" autocomplete="off" placeholder="z. B. Projektbezeichnung"></label></div>
   <label>Objektanschrift<textarea name="address" required maxlength="400" rows="2"></textarea></label>
   <label>Kundenart<select name="customer_kind" required><option value="consumer">Privatkunde</option><option value="business">Geschäftskunde</option></select></label>
-  <div class="visit-grid"><label>Terminvorschlag<input name="date" type="date" required></label><label>Uhrzeit<input name="time" type="time" required></label></div><label>Kalenderdauer (Minuten, nur intern)<input name="duration_minutes" type="number" min="15" max="480" step="5" value="60" required></label>
+  <div class="visit-grid"><label>Terminvorschlag<input name="date" type="date" required></label><label>Uhrzeit<input name="time" type="time" required></label></div><label>Kalenderdauer (Minuten, nur intern)<input name="duration_minutes" type="number" min="15" max="480" step="5" value="90" required></label>
   <div class="visit-block"><p><b>Aufmaß- und Technikpauschale: 30,00 € brutto</b></p><label>Fahrtkosten (brutto, €)<input name="travel" inputmode="decimal" required placeholder="z. B. 15,00 oder 0,00"></label><p class="hint">Pauschale wird bei Auftrag vollständig angerechnet. Fahrtkosten werden separat berechnet und bei Auftrag nicht angerechnet.</p></div>
   <button class="primary wide" type="submit">Persönlichen Terminlink erstellen</button>
  </form>
