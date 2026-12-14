@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="style.css?v=20261204-lieferuhrzeit">
 <script defer src="vendor/pdf-lib.min.js"></script><script defer src="vendor/signature_pad.umd.min.js"></script>
 <link rel="stylesheet" href="vorort.css?v=20261214-kompakt">
-<script type="module" src="app.mjs?v=20261214-termin90"></script>
+<script type="module" src="app.mjs?v=20261214-fahrtkosten"></script>
 <link rel="stylesheet" href="kundenstatus.css?v=20261203-montageposition">
 <link rel="stylesheet" href="ablauf.css?v=20261202-kompakt">
 </head>
@@ -181,7 +181,16 @@
   <label>Objektanschrift<textarea name="address" required maxlength="400" rows="2"></textarea></label>
   <label>Kundenart<select name="customer_kind" required><option value="consumer">Privatkunde</option><option value="business">Geschäftskunde</option></select></label>
   <div class="visit-grid"><label>Terminvorschlag<input name="date" type="date" required></label><label>Uhrzeit<input name="time" type="time" required></label></div><label>Kalenderdauer (Minuten, nur intern)<input name="duration_minutes" type="number" min="15" max="480" step="5" value="90" required></label>
-  <div class="visit-block"><p><b>Aufmaß- und Technikpauschale: 30,00 € brutto</b></p><label>Fahrtkosten (brutto, €)<input name="travel" inputmode="decimal" required placeholder="z. B. 15,00 oder 0,00"></label><p class="hint">Pauschale wird bei Auftrag vollständig angerechnet. Fahrtkosten werden separat berechnet und bei Auftrag nicht angerechnet.</p></div>
+  <div class="visit-block"><p><b>Aufmaß- und Technikpauschale: 30,00 € brutto</b></p><label>Fahrtkostenpauschale (An- und Abfahrt)
+   <select name="travel" required>
+    <option value="" selected disabled>Bitte Fahrtkosten auswählen</option>
+    <option value="bis15">Bis 15 km – 17,85 € brutto (15,00 € netto)</option>
+    <option value="16-30">16–30 km – 35,70 € brutto (30,00 € netto)</option>
+    <option value="31-50">31–50 km – 59,50 € brutto (50,00 € netto)</option>
+    <option value="51-80">51–80 km – 83,30 € brutto (70,00 € netto)</option>
+    <option value="individuell">Individuell vereinbarte Fahrtkosten</option>
+   </select></label>
+   <label data-visit="travel-custom" hidden>Individuell vereinbarte Fahrtkosten (brutto, €)<input name="travel_custom" inputmode="decimal" disabled placeholder="z. B. 25,00 oder 0,00"></label><p class="hint">Pauschale wird bei Auftrag vollständig angerechnet. Fahrtkosten werden separat berechnet und bei Auftrag nicht angerechnet.</p></div>
   <button class="primary wide" type="submit">Persönlichen Terminlink erstellen</button>
  </form>
  <p data-visit="feedback" role="status" class="hint"></p>

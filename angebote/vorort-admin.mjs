@@ -4,10 +4,25 @@ const date=r=>r.date.split('-').reverse().join('.')+' · '+r.time+' Uhr';
 const status=r=>r.state==='confirmed'?'Verbindlich bestätigt':r.state==='declined'?'Termin abgelehnt':r.state==='revoked'?'Link gesperrt':r.can_confirm?'Bestätigung ausstehend':'Terminvorschlag verstrichen';
 const copyStatus={submitted:'Per E-Mail an den Versanddienst übergeben',manual_delivered:'Vollständige Vertragskopie übergeben',manual_required:'Vertragskopie manuell übergeben',pending:'E-Mail-Versand ausstehend',sending:'E-Mail-Versand unklar',uncertain:'E-Mail-Versand unklar'};
 const link=r=>new URL('termin.html#termin='+r.token,location.href).href;
+// Bruttobeträge der Lexware-Fahrtkostenpauschalen in Cent. Kein Vorauswählen.
+const TRAVEL_CENTS=new Map([['bis15',1785],['16-30',3570],['31-50',5950],['51-80',8330]]);
+export function visitTravelCents(selection,individual=''){
+ if(TRAVEL_CENTS.has(selection))return TRAVEL_CENTS.get(selection);
+ if(selection!=='individuell')throw Error('Bitte eine Fahrtkostenpauschale auswählen.');
+ const text=String(individual).trim().replace(',','.');
+ if(!/^\d+(?:\.\d{1,2})?$/.test(text))throw Error('Bitte individuell vereinbarte Fahrtkosten als Bruttobetrag angeben (auch 0,00 € möglich).');
+ const [euros,fraction='']=text.split('.');
+ const cents=Number(euros)*100+Number(fraction.padEnd(2,'0'));
+ if(!Number.isSafeInteger(cents)||cents<0||cents>1000000)throw Error('Bitte einen gültigen Bruttobetrag bis 10.000,00 € angeben.');
+ return cents;
+}
 export function mountVisitAdmin(root,api){
  if(!root)return async()=>{};
  const filter=root.querySelector('[data-visit="filter"]');
  const form=root.querySelector('form'),feedback=root.querySelector('[data-visit="feedback"]'),list=root.querySelector('[data-visit="list"]'),search=root.querySelector('[data-visit="search"]');
+ const travelSelect=form.elements.namedItem('travel'),travelCustom=form.elements.namedItem('travel_custom'),travelCustomLabel=root.querySelector('[data-visit="travel-custom"]');
+ const syncTravel=()=>{const individual=travelSelect.value==='individuell';travelCustomLabel.hidden=!individual;travelCustom.disabled=!individual;travelCustom.required=individual;if(!individual)travelCustom.value='';};
+ travelSelect.addEventListener('change',syncTravel);syncTravel();
  let records=[],attempt=null;
  const say=(text,error=false)=>{feedback.textContent=text;feedback.className=error?'visit-error':'hint';};
  const b=(text,fn,cls='secondary')=>{const button=el('button',text,cls);button.type='button';button.onclick=async()=>{button.disabled=true;try{await fn();}catch(e){say(e.message,true);}finally{button.disabled=false;}};return button;};
@@ -47,10 +62,10 @@ root.querySelector('[data-visit="reload"]').onclick=load;
  form.onsubmit=async e=>{
   e.preventDefault();const submit=form.querySelector('[type=submit]');submit.disabled=true;
   try{
-   const f=Object.fromEntries(new FormData(form)),travel=f.travel.trim().replace(',','.');if(!/^\d+(?:\.\d{1,2})?$/.test(travel))throw Error('Bitte Fahrtkosten ausdrücklich als Bruttobetrag angeben (auch 0,00 € möglich).');
-   const data={customer_name:f.customer_name.trim(),customer_id:f.customer_id.trim(),commission:f.commission.trim(),address:f.address.trim(),customer_kind:f.customer_kind,date:f.date,time:f.time,duration_minutes:Number(f.duration_minutes),travel_cents:Math.round(Number(travel)*100)};
+   const f=Object.fromEntries(new FormData(form)),travel=visitTravelCents(f.travel,f.travel_custom);
+   const data={customer_name:f.customer_name.trim(),customer_id:f.customer_id.trim(),commission:f.commission.trim(),address:f.address.trim(),customer_kind:f.customer_kind,date:f.date,time:f.time,duration_minutes:Number(f.duration_minutes),travel_cents:travel};
    const signature=JSON.stringify(data);if(!attempt||attempt.signature!==signature)attempt={signature,id:[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('')};
-   const r=await api('visit-create',{method:'POST',body:{...data,request_id:attempt.id}});attempt=null;form.reset();filter.value='open';await load();const card=[...list.children].find(c=>c.querySelector('input[readonly]')?.value===link(r));if(card){card.open=true;card.scrollIntoView({block:'nearest'});}say('Terminvorschlag erstellt. Den persönlichen Link kannst du jetzt kopieren und senden.');
+   const r=await api('visit-create',{method:'POST',body:{...data,request_id:attempt.id}});attempt=null;form.reset();syncTravel();filter.value='open';await load();const card=[...list.children].find(c=>c.querySelector('input[readonly]')?.value===link(r));if(card){card.open=true;card.scrollIntoView({block:'nearest'});}say('Terminvorschlag erstellt. Den persönlichen Link kannst du jetzt kopieren und senden.');
   }catch(e){say(e.message,true);}finally{submit.disabled=false;}
  };
  return load;
