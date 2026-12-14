@@ -1,3 +1,4 @@
+import {mountMontageFromCustomerStatus} from './montage-antwort-20261211.mjs';
 const LINK_TOKEN = /^[a-f0-9]{64}\.[a-f0-9]{64}$/;
 export const INVOICE_LABELS = {
   advance: 'Vorauszahlungsrechnung',
@@ -562,7 +563,7 @@ function showOrderStatusPage() {
       if (state.claim_number) appendText(content, 'p', 'Schadennummer ' + state.claim_number);
     } else {
       heading.textContent = 'Auftragsstatus';
-      const entries = scheduleEntries(state.schedule);
+      const entries = scheduleEntries(state.montage?{...state.schedule,installation_date:'',installation_time:''}:state.schedule);
       if (state.schedule.advance_received) {
         appendText(content, 'p', 'Vorauszahlung eingegangen', 'payment-received');
       }
@@ -579,6 +580,7 @@ function showOrderStatusPage() {
         content.append(list);
       }
     }
+    if (state.audience === 'customer' && state.montage) mountMontageFromCustomerStatus(content,state.montage);
     if (state.audience === 'customer' && state.offer_copy) {
       if (!copyHost) {
         copyHost = document.createElement('div');
