@@ -6,8 +6,8 @@
 <title>Angebot unterschreiben · Sichtwerk – Neubauer</title>
 <link rel="stylesheet" href="style.css?v=20261204-lieferuhrzeit">
 <script defer src="vendor/pdf-lib.min.js"></script><script defer src="vendor/signature_pad.umd.min.js"></script>
-<link rel="stylesheet" href="vorort.css?v=20261214">
-<script type="module" src="app.mjs?v=20261214-vorort"></script>
+<link rel="stylesheet" href="vorort.css?v=20261214-kompakt">
+<script type="module" src="app.mjs?v=20261214-terminablauf"></script>
 <link rel="stylesheet" href="kundenstatus.css?v=20261203-montageposition">
 <link rel="stylesheet" href="ablauf.css?v=20261202-kompakt">
 </head>
@@ -115,6 +115,7 @@
 <div id="offer-fields" hidden>
 <div class="owner-details"><h2>Kunde und Kommission</h2><label for="customer-id">Kundennummer / eindeutige Kundenkennung</label><input id="customer-id" maxlength="100" required placeholder="z. B. K-10023"><label for="customer-name">Kundenname</label><input id="customer-name" maxlength="160" required placeholder="Vorname und Nachname / Firma"><label for="commission-id">Kommission / Angebotsnummer</label><input id="commission-id" maxlength="100" required placeholder="z. B. AG-2026-10-0162"><p class="hint">Der Kunde öffnet sein Angebot direkt über den persönlichen Link. Bitte nur dem vorgesehenen Kunden senden.</p></div>
 
+<section class="owner-details" id="visit-link-selection" hidden><h2>Vor-Ort-Termin</h2><label for="offer-visit-id">Bestätigte Aufmaßvereinbarung zuordnen</label><select id="offer-visit-id"><option value="">Automatisch, wenn Kunde und Kommission übereinstimmen</option></select><p class="hint" id="offer-visit-hint">Nur bestätigte Termine desselben Kunden werden angeboten. Bei anderer Kommission bitte ausdrücklich den passenden Termin wählen.</p></section>
 <section class="owner-details"><h2>Privatkunde oder Geschäftskunde</h2><label for="customer-kind">Kundenart dieses Auftrags</label><select id="customer-kind" required><option value="work_consumer">Privatkunde</option><option value="work_business">Geschäftskunde</option></select><p class="hint">Vorschlag anhand der PDF. Entscheidend sind der tatsächliche Auftraggeber und der Vertragszweck. Eine Versicherungszahlung ändert die Kundenart nicht. Wenn die Versicherung selbst Auftraggeber ist, Geschäftskunde wählen. Für Versicherungs-Direktabrechnung unten den Versicherungsablauf wählen.</p></section>
 
 <section class="owner-details"><h2>Versicherungsfall</h2><label class="check"><input id="insurance-case" type="checkbox"><span>Direktabrechnung: zuerst Versichererzusage, danach Kundenannahme.</span></label><div id="insurance-options" hidden><p>Die bereits außerhalb des Angebots unterschriebene Abtretung unten als PDF-Anlage hinzufügen. Alle Angaben der Versicherung werden von ihr selbst im Portal ausgefüllt.</p><label for="assignment-attachment">Bereits unterschriebene Abtretung</label><select id="assignment-attachment"><option value="">Unterschriebene Abtretung auswählen</option></select><p class="hint">Kunde und Versicherung erhalten getrennte persönliche Links. Die Versicherung erteilt keinen Auftrag für den Kunden. Beide signierten PDFs, die Abtretung und alle Freigabeanlagen bleiben zusammen geschützt auf STRATO.</p><a class="secondary wide" href="versicherung.html?muster=1" target="_blank" rel="noopener">Versicherungsformular unverbindlich ausprobieren ↗</a></div></section>
@@ -176,16 +177,17 @@
  <form class="visit-form">
   <h2>Neuen Vor-Ort-Termin vorbereiten</h2>
   <label>Kundenname<input name="customer_name" required maxlength="160" autocomplete="off"></label>
-  <div class="visit-grid"><label>Kundenkennung<input name="customer_id" required maxlength="100" autocomplete="off" placeholder="z. B. K-10023 oder eindeutige Kennung"></label><label>Kommission<input name="commission" required maxlength="100" autocomplete="off" placeholder="z. B. Projektbezeichnung"></label></div>
+  <div class="visit-grid"><label>Kundenkennung (intern)<input name="customer_id" required maxlength="100" autocomplete="off" placeholder="z. B. K-10023 oder eindeutige Kennung"></label><label>Kommission (intern)<input name="commission" required maxlength="100" autocomplete="off" placeholder="z. B. Projektbezeichnung"></label></div>
   <label>Objektanschrift<textarea name="address" required maxlength="400" rows="2"></textarea></label>
   <label>Kundenart<select name="customer_kind" required><option value="consumer">Privatkunde</option><option value="business">Geschäftskunde</option></select></label>
-  <div class="visit-grid"><label>Terminvorschlag<input name="date" type="date" required></label><label>Uhrzeit<input name="time" type="time" required></label></div>
+  <div class="visit-grid"><label>Terminvorschlag<input name="date" type="date" required></label><label>Uhrzeit<input name="time" type="time" required></label></div><label>Kalenderdauer (Minuten, nur intern)<input name="duration_minutes" type="number" min="15" max="480" step="5" value="60" required></label>
   <div class="visit-block"><p><b>Aufmaß- und Technikpauschale: 30,00 € brutto</b></p><label>Fahrtkosten (brutto, €)<input name="travel" inputmode="decimal" required placeholder="z. B. 15,00 oder 0,00"></label><p class="hint">Pauschale wird bei Auftrag vollständig angerechnet. Fahrtkosten werden separat berechnet und bei Auftrag nicht angerechnet.</p></div>
   <button class="primary wide" type="submit">Persönlichen Terminlink erstellen</button>
  </form>
  <p data-visit="feedback" role="status" class="hint"></p>
- <div class="owner-details"><h2>Deine Vor-Ort-Termine</h2><label>Suchen<input data-visit="search" type="search" placeholder="Kunde, Kommission oder Objekt"></label><button data-visit="reload" type="button" class="secondary wide">Aktualisieren</button><div data-visit="list"></div></div>
- <p class="hint">Ein bestätigter Vor-Ort-Termin ist ein eigener Auftrag. Das spätere Lexware-Angebot wird wie bisher separat vorbereitet und erhält einen neuen persönlichen Link.</p>
+ <details class="owner-details"><summary>Kalender verbinden</summary><p class="hint">Einmalig privaten Kalenderlink kopieren und als Kalenderabonnement hinzufügen. Offen = Vorbehalt, bestätigt = fest; abgelehnte/gesperrte Vorschläge entfallen beim nächsten Abruf. Nur Kundenname, Datum und Uhrzeit werden übertragen.</p><button data-visit="calendar" type="button" class="secondary wide">Privaten Kalenderlink anzeigen</button><div data-visit="calendar-panel" hidden><label>Persönlicher Kalenderlink<input data-visit="calendar-url" class="visit-calendar-url" readonly></label><button data-visit="calendar-copy" type="button" class="secondary wide">Kalenderlink kopieren</button><p class="hint">Diesen privaten Link nicht an Kunden senden. Im iCloud-Kalender als Abonnement hinzufügen. Aktualisierung erfolgt nach Abrufintervall des Kalenders.</p><button data-visit="calendar-rotate" type="button" class="quiet">Kalenderlink erneuern</button></div></details>
+ <div class="owner-details"><h2>Deine Vor-Ort-Termine</h2><label>Anzeige<select data-visit="filter"><option value="open">Offene Terminvorschläge</option><option value="confirmed">Bestätigte Termine / Nachweise</option><option value="all">Alle Termine</option></select></label><label>Suchen<input data-visit="search" type="search" placeholder="Kunde, Kommission oder Objekt"></label><button data-visit="reload" type="button" class="secondary wide">Aktualisieren</button><div data-visit="list"></div></div>
+ <p class="hint">Bestätigungen bleiben als Nachweis erhalten. Beim späteren Angebot wird der passende bestätigte Termin automatisch bei identischer Kundenkennung und Kommission zugeordnet. Bei abweichender Kommission den richtigen Termin auswählen.</p>
 </section>
 <template id="order-status-editor">
 <details class="owner-details order-status-editor">

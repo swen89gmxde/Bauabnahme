@@ -586,6 +586,12 @@ function showOrderStatusPage() {
       }
       content.append(copyHost);
     }
+    if(state.audience==='customer'&&state.visit_confirmation){
+      const proof=appendText(content,'section','','contract-copy');
+      appendText(proof,'h2','Vor-Ort-Termin bestätigt');
+      const b=appendText(proof,'button','Aufmaß- & Technikvereinbarung laden','secondary compact');b.type='button';
+      b.onclick=async()=>{b.disabled=true;try{await downloadOrderFile(token,'visit-confirmation',state.visit_confirmation.name);}catch(e){feedback.hidden=false;feedback.textContent=e.message;}finally{b.disabled=false;}};
+    }
     if (state.files.length) {
       appendText(content, 'h2', 'Rechnungen');
       const files = document.createElement('div');

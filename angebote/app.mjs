@@ -2,7 +2,7 @@ import {saveOfferWithRecovery} from './upload-recovery.mjs?v=20261126-links-2';
 import {makeRecordRow,selectRecords,updateWaitLabels,recordStateLabel} from './record-overview.mjs?v=20261203-loeschfristen';
 import {mountRecordActions,workflowURL,customerTokenFromFragment} from './records.mjs?v=20261203-loeschfristen';
 import {mountOrderStatusEditor, mountCustomerOfferCopy, orderStatusURL} from './order-status.mjs?v=20261204-lieferuhrzeit';
-import {mountVisitAdmin} from './vorort-admin.mjs?v=20261214';
+import {mountVisitAdmin} from './vorort-admin.mjs?v=20261214-terminablauf';
 import {mountMontagePlanning} from './montage-planning.mjs?v=20261204-lieferuhrzeit';
 import {renderInsuranceSummary} from './insurance.mjs?v=20261110-eigenanteil-1';
 import {checkoutFromPDF} from './offer-checkout.mjs?v=20261109-versicherung-1';
@@ -100,7 +100,7 @@ function ownerCheckout(){return checkoutFromPDF(ownerSourcePages,ownerSourceSHA,
 $('customer-kind').onchange=()=>{$('placement-confirm').checked=false;$('offer-link-result').hidden=true;};
 async function scanOffer(doc){const pages=[];for(let n=1;n<=doc.numPages;n++){const p=await doc.getPage(n),v=p.getViewport({scale:1}),text=await p.getTextContent();pages.push({width:v.width,height:v.height,items:text.items.filter(t=>t.str?.trim()).map(t=>{const x=pdfjs.Util.transform(v.transform,t.transform);return {text:t.str,x:x[4],y:x[5]-Math.abs(x[3]),w:t.width,h:Math.abs(x[3]),font:t.fontName};})});}return {layout:detectLayout(pages),imported:extractOffer(pages),pages};}
 async function prepareFile(file){
- message();if(!file)return;const retained=editingOffer?{files:[...ownerAttachments],name:$('customer-name').value,customer:$('customer-id').value,commission:$('commission-id').value,delivery:$('checkout-copy-delivery').value,email:$('checkout-email').value,insurance:$('insurance-case').checked}:null;publishAttempt=null;const seq=++ownerImportSerial;ownerFile=null;ownerSourcePages=null;ownerSourceSHA='';ownerAttachments=retained?.files||[];$('current-offer-file').hidden=true;resetOfferFields(document);$('extra-files').value='';$('prepared-title').value='';$('placement').hidden=true;$('offer-link-result').hidden=true;$('placement-confirm').checked=false;$('publish-offer').disabled=true;$('offer-fields').hidden=true;$('offer-import-status').textContent='Die Angebots-PDF wird ausgelesen …';renderAttachmentSelection();
+ message();if(!file)return;if(!editingOffer&&$('offer-visit-id')){$('offer-visit-id').value='';$('visit-link-selection').hidden=true;}const retained=editingOffer?{files:[...ownerAttachments],name:$('customer-name').value,customer:$('customer-id').value,commission:$('commission-id').value,delivery:$('checkout-copy-delivery').value,email:$('checkout-email').value,insurance:$('insurance-case').checked}:null;publishAttempt=null;const seq=++ownerImportSerial;ownerFile=null;ownerSourcePages=null;ownerSourceSHA='';ownerAttachments=retained?.files||[];$('current-offer-file').hidden=true;resetOfferFields(document);$('extra-files').value='';$('prepared-title').value='';$('placement').hidden=true;$('offer-link-result').hidden=true;$('placement-confirm').checked=false;$('publish-offer').disabled=true;$('offer-fields').hidden=true;$('offer-import-status').textContent='Die Angebots-PDF wird ausgelesen …';renderAttachmentSelection();
  let parsed;
  try{
   if(file.size>20*1024*1024)throw Error('Bitte eine PDF mit höchstens 20 MB auswählen.');const data=new Uint8Array(await file.arrayBuffer());if(seq!==ownerImportSerial)return;
@@ -111,7 +111,7 @@ async function prepareFile(file){
   $('auto-result').textContent=ownerLayout?'Eine mögliche Unterschriftsstelle wurde erkannt. Bitte beide markierten Flächen vor dem Versand prüfen.':'Keine eindeutige Unterschriftsstelle erkannt. Bitte die richtige Seite öffnen und die Flächen für Datum und Unterschrift markieren.';
   if(retained){ownerAttachments=retained.files;$('customer-name').value=retained.name;$('customer-id').value=retained.customer;$('commission-id').value=retained.commission;$('checkout-copy-delivery').value=retained.delivery;$('checkout-email').value=retained.email;$('insurance-case').checked=retained.insurance;syncCopyDelivery(document);}
   $('current-offer-name').textContent=file.name;$('current-offer-file').hidden=false;
-  ownerPage=ownerLayout?ownerLayout.page+1:ownerPDF.numPages;if(!ownerLayout)ownerLayout={page:ownerPage-1};ownerFile=file;$('offer-fields').hidden=false;$('placement').hidden=false;renderAttachmentSelection();await renderOwner();
+  ownerPage=ownerLayout?ownerLayout.page+1:ownerPDF.numPages;if(!ownerLayout)ownerLayout={page:ownerPage-1};ownerFile=file;$('offer-fields').hidden=false;$('placement').hidden=false;renderAttachmentSelection();await renderOwner();await updateOfferVisitPicker();
  }catch(e){if(seq!==ownerImportSerial){if(parsed&&parsed!==ownerPDF)await parsed.destroy();return;}if(seq===ownerImportSerial){ownerFile=null;$('offer-import-status').textContent='Die PDF konnte nicht übernommen werden. Bitte eine passende Angebots-PDF auswählen.';if(parsed&&parsed!==ownerPDF)await parsed.destroy();}throw e;}
  finally{if(seq===ownerImportSerial){if(retained){ownerAttachments=retained.files;$('customer-name').value=retained.name;$('customer-id').value=retained.customer;$('commission-id').value=retained.commission;$('checkout-copy-delivery').value=retained.delivery;$('checkout-email').value=retained.email;$('insurance-case').checked=retained.insurance;syncCopyDelivery(document);if(ownerFile){$('offer-import-status').textContent='Neue Angebots-PDF übernommen. Kundenzuordnung, Versandweg und ausgewählte Anlagen bleiben erhalten. Bitte die Kundenart und Unterschriftsplatzierung neu prüfen.';for(const id of ['customer-id','customer-name','commission-id','checkout-email'])$(id+'-import-note')?.remove();}renderAttachmentSelection();}$('publish-offer').disabled=!ownerCanPublish||!ownerFile;}}
 }
@@ -173,7 +173,7 @@ function renderAttachmentSelection(){
  }
 }
 function endOfferEditing(){editingOffer=null;$('edit-offer-note').hidden=true;for(const id of ['customer-id','commission-id'])$(id).readOnly=false;syncInsurancePreparation();}
-function clearPreparedOffer(){++ownerImportSerial;ownerFile=null;ownerBytes=null;ownerSourcePages=null;ownerSourceSHA='';ownerAttachments=[];$('pdf-file').value='';$('extra-files').value='';$('current-offer-file').hidden=true;$('placement').hidden=true;$('offer-fields').hidden=true;$('placement-confirm').checked=false;$('publish-offer').disabled=true;$('offer-link-result').hidden=true;resetOfferFields(document);$('prepared-title').value='';$('insurance-case').checked=false;renderAttachmentSelection();$('offer-import-status').textContent='Bitte eine Angebots-PDF auswählen.';}
+function clearPreparedOffer(){if($('offer-visit-id'))$('offer-visit-id').value='';if($('visit-link-selection'))$('visit-link-selection').hidden=true;++ownerImportSerial;ownerFile=null;ownerBytes=null;ownerSourcePages=null;ownerSourceSHA='';ownerAttachments=[];$('pdf-file').value='';$('extra-files').value='';$('current-offer-file').hidden=true;$('placement').hidden=true;$('offer-fields').hidden=true;$('placement-confirm').checked=false;$('publish-offer').disabled=true;$('offer-link-result').hidden=true;resetOfferFields(document);$('prepared-title').value='';$('insurance-case').checked=false;renderAttachmentSelection();$('offer-import-status').textContent='Bitte eine Angebots-PDF auswählen.';}
 $('remove-offer-file').onclick=()=>{ownerFile=null;ownerBytes=null;ownerSourcePages=null;ownerSourceSHA='';++ownerImportSerial;$('pdf-file').value='';$('current-offer-file').hidden=true;$('placement').hidden=true;$('placement-confirm').checked=false;$('publish-offer').disabled=true;$('offer-link-result').hidden=true;$('offer-import-status').textContent='Angebot aus der Vorbereitung entfernt. Bitte eine neue Angebots-PDF auswählen, bevor Sie speichern.';};
 $('cancel-offer-edit').onclick=()=>{if(!globalThis.confirm('Ungespeicherte Änderungen verwerfen? Der bisherige Vorgang bleibt unverändert.'))return;endOfferEditing();clearPreparedOffer();message('Bearbeitung abgebrochen. Der bisherige Vorgang und sein Link bleiben unverändert.');};
 async function editExistingOffer(record){
@@ -186,12 +186,12 @@ async function editExistingOffer(record){
   const files=await Promise.all([getFile('original',saved.filename,'application/pdf',saved.sha256),...saved.attachments.map(f=>getFile(f.id,f.name,f.mime,f.sha256))]);
   showOwnerWorkspace('prepare');endOfferEditing();clearPreparedOffer();await prepareFile(files[0]);
   editingOffer=saved;ownerAttachments=files.slice(1);ownerLayout=saved.layout;ownerPage=ownerLayout.page+1;$('auto-result').textContent='Gespeicherte Unterschriftsstelle übernommen. Bitte Seite und beide Flächen vor der neuen Freigabe prüfen.';
-  $('customer-id').value=saved.customer_id;$('customer-name').value=saved.customer_name;$('commission-id').value=saved.commission;$('prepared-title').value=saved.title;
+  $('customer-id').value=saved.customer_id;$('customer-name').value=saved.customer_name;$('commission-id').value=saved.commission;$('prepared-title').value=saved.title;await updateOfferVisitPicker(saved.visit_ref?.id||null);
   $('customer-kind').value=saved.checkout?.contract_type||'work_consumer';$('checkout-copy-delivery').value=saved.checkout?.copy_delivery||'whatsapp';$('checkout-email').value=saved.checkout?.customer_email||'';$('insurance-case').checked=saved.insurance;
   for(const id of ['customer-id','commission-id'])$(id).readOnly=true;
   $('edit-offer-description').textContent=saved.customer_name+' · '+saved.commission+' · Freigabe '+saved.revision+'. Angebot und Anlagen bearbeiten. Beim Speichern entsteht eine neue Freigabe; bisherige Links werden gesperrt. Alte Unterlagen bleiben unverändert erhalten.';
   $('offer-import-status').textContent='Gespeichertes Originalangebot und Anlagen geladen. Kundenzuordnung und Versandweg wurden aus diesem Vorgang übernommen.';for(const id of ['customer-id','customer-name','commission-id','checkout-email'])$(id+'-import-note')?.remove();
-  $('edit-offer-note').hidden=false;$('placement-confirm').checked=false;syncCopyDelivery(document);renderAttachmentSelection();await renderOwner();
+  $('edit-offer-note').hidden=false;$('placement-confirm').checked=false;syncCopyDelivery(document);renderAttachmentSelection();await renderOwner();await updateOfferVisitPicker();
   const assignment=saved.attachments.findIndex(f=>f.role==='abtretung');if(assignment>=0)$('assignment-attachment').value=String(assignment);
   $('edit-offer-note').scrollIntoView({behavior:'smooth'});message('Vorgang zur Bearbeitung geladen. Dateien können ersetzt oder aus der neuen Freigabe entfernt werden.');
  }finally{editLoading=false;$('publish-offer').disabled=!ownerCanPublish||!ownerFile;}
@@ -234,6 +234,7 @@ $('publish-offer').onclick=async()=>{
    customer_id:$('customer-id').value.trim(),
    customer_name:customerName,
    commission:$('commission-id').value.trim(),
+   ...($('offer-visit-id')?.value?{visit_id:$('offer-visit-id').value}:{}),
    checkout,
    ...(insurance?{insurance:{enabled:true,assignment_index:Number($('assignment-attachment').value)}}:{})
   };
@@ -271,6 +272,7 @@ function documentButton(f){
 function renderDocuments(){
  const list=$('document-list'),legal=$('sign-document-list');list.replaceChildren();legal.replaceChildren();
  for(const f of offer.attachments){list.append(documentButton(f));if(['agb','widerruf'].includes(f.role))legal.append(documentButton(f));}
+ if(offer.visit_confirmation){const v=offer.visit_confirmation,b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='Bestätigung Aufmaß & Technik herunterladen';b.onclick=async()=>{b.disabled=true;try{const data=await api('visit-offer-receipt',{token:currentToken,binary:true});if(await hash(data)!==v.sha256)throw Error('Die Terminbestätigung konnte nicht geprüft werden.');saveBlob(data,v.name,v.mime);}catch(e){message(e.message);}finally{b.disabled=false;}};list.append(b);}
  $('documents').hidden=!offer.attachments.length;
 }
 
@@ -380,6 +382,27 @@ async function loadOwnerRecords(trash=false,isCurrent=()=>true){
 }
 const loadMontagePlanning=mountMontagePlanning($('montage-planning'),api,()=>loadOwnerRecords());
 const loadVisitAdmin=mountVisitAdmin($('visit-admin'),api);
+let confirmedVisitOptions=[],visitPickerSerial=0;
+const visitNameKey=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase();
+async function updateOfferVisitPicker(preferred=null){
+ const serial=++visitPickerSerial,section=$('visit-link-selection'),select=$('offer-visit-id');if(!section||!select)return;
+ const customer=visitNameKey($('customer-id').value),name=visitNameKey($('customer-name').value);
+ const old=preferred||select.value;
+ if(!customer||!name){section.hidden=true;select.replaceChildren(new Option('Automatisch bei passender Kommission',''));return;}
+ try{
+  confirmedVisitOptions=(await api('visit-list')).visits.filter(r=>r.state==='confirmed');
+  if(serial!==visitPickerSerial)return;
+  const matches=confirmedVisitOptions.filter(r=>visitNameKey(r.customer_id)===customer&&visitNameKey(r.customer_name)===name);
+  select.replaceChildren(new Option('Automatisch bei identischer Kommission',''));
+  for(const r of matches)select.append(new Option(r.date.split('-').reverse().join('.')+' · '+r.commission,r.id));
+  if(matches.some(r=>r.id===old))select.value=old;
+  section.hidden=!matches.length;
+  const exact=matches.find(r=>visitNameKey(r.commission)===visitNameKey($('commission-id').value));
+  $('offer-visit-hint').textContent=exact?'Passender bestätigter Termin wird automatisch übernommen.':'Bitte den passenden bestätigten Vor-Ort-Termin auswählen, wenn dieses Angebot dazu gehört.';
+ }catch{if(serial===visitPickerSerial){section.hidden=true;select.replaceChildren(new Option('Automatisch bei passender Kommission',''));}}
+}
+for(const id of ['customer-id','customer-name','commission-id'])$(id).addEventListener('change',()=>updateOfferVisitPicker());
+
 function showOwnerWorkspace(view){
  const list=view==='records',planning=view==='planning',visits=view==='visits';
  $('preparation-view').hidden=list||planning||visits;$('records-admin').hidden=!list;$('montage-planning').hidden=!planning;$('visit-admin').hidden=!visits;
@@ -424,6 +447,7 @@ $('load-records').onclick=async()=>{
    if(r.archive_mode!=='signed_pdf_only')button('Gesamtes Unterlagenpaket laden',async()=>{const data=await api('owner-file&id='+encodeURIComponent(r.id)+'&kind=archive',{binary:true});saveBlob(data,'Unterlagen_'+r.commission+'.zip','application/zip');});
    if(r.insurance?.pdf)button('Versichererzusage laden',async()=>{const data=await api('owner-file&id='+encodeURIComponent(r.id)+'&kind=insurance',{binary:true});saveBlob(data,'Versichererzusage_'+r.commission+'.pdf','application/pdf');});if(r.drive_pdf_url){const a=document.createElement('a');a.className='secondary';a.textContent='Unterschriebene PDF in Drive öffnen';a.href=r.drive_pdf_url;a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
    if(r.legal_update_available&&r.state==='active'){const note=document.createElement('p');note.textContent='Neuere Vertragsvorlagen vorhanden. Prüfen, ob eine neue Freigabe erforderlich ist.';card.append(note);}
+   if(r.visit_ref){const proof=document.createElement('p');proof.textContent='✓ Vor-Ort-Termin verbindlich bestätigt';card.append(proof);button('Aufmaßvereinbarung laden',async()=>{const data=await api('owner-file&id='+encodeURIComponent(r.id)+'&kind=visit-confirmation',{binary:true});saveBlob(data,'Bestaetigung_Aufmass_und_Technik.txt','text/plain; charset=UTF-8');});}
    if(r.saved_locally)button('Unterschriebene PDF laden',async()=>{const data=await api('owner-file&id='+encodeURIComponent(r.id)+'&kind=signed',{binary:true});saveBlob(data,'Angebot_'+r.commission+'_unterschrieben.pdf','application/pdf');});
    if(r.archive_mode==='signed_pdf_only'&&r.state==='completed'){
     const n=document.createElement('p');n.textContent=r.archive_provider==='strato'?(r.local_cleanup?.state==='done'?'Unterschriebene PDF dauerhaft im geschützten STRATO-Archiv. Temporäre Originale und Anlagen entfernt.':'PDF auf STRATO archiviert. Temporäre Dateien bleiben bis zur bestätigten Übergabe der Kundenkopie erhalten.'):r.local_cleanup?.state==='done'?'Dokumentenablage nur in Drive. Die Portal-Zwischendateien wurden entfernt.':'Die PDF ist in Drive gesichert. Die Bereinigung der STRATO-Zwischendateien steht noch aus. Eine ausstehende Vertragskopie muss zuvor versendet werden.';card.append(n);

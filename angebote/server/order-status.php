@@ -599,12 +599,14 @@ function publicOrderStatus(array $record, array $status, string $audience): arra
     } else {
         $view['schedule'] = $status['schedule'];
         $view['offer_copy'] = orderDocumentMode($record);
+        if(!empty($record['visit_ref'])){require_once __DIR__.'/visit.php';$view['visit_confirmation']=visitRefPublic($record);}
         $view['signed_attachments'] = array_map(fn($f) => ['id'=>'signed-'.$f['id'],'name'=>$f['name'],'role'=>$f['role']], orderSignedAttachments($record));
     }
     return $view;
 }
 
 function orderStatusDownload(array $record, array $status, string $audience, string $requested): never {
+    if($requested==='visit-confirmation'&&$audience==='customer'){require_once __DIR__.'/visit.php';visitRefDownload($record);}
     if ($requested === 'signed-offer' && $audience === 'customer') {
         downloadFile(ownerSignedPath($record), 'Unterschriebenes_Angebot.pdf', 'application/pdf');
     }
